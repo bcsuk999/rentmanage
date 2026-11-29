@@ -1,0 +1,6 @@
+- Export button on Payment Records downloads a PDF or Excel workbook of every record matching the current search and filters, not just the loaded page
+- Reports include date, room, member, phone, method, amount, per-cycle allocation, reference and note, plus a record count and total collected
+- New filter sheet for payment method and from/to dates, with an Apply state that waits for the list reload
+- Payment records are sorted newest-first on device as well as by the API, including cached pages and search results
+- Payment drawer and filters share the same card-style selection sheet for payment methods
+- PDF reports use the bundled Lato font so the rupee symbol renders; Excel stores amounts as numbers

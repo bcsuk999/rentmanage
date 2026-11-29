@@ -7,6 +7,7 @@ import 'app_theme.dart';
 import 'motion.dart';
 import 'payment_allocation.dart';
 import 'payment_history_page.dart';
+import 'selection_sheet.dart';
 import 'status_colors.dart';
 import 'success_page.dart';
 import 'widgets.dart';
@@ -265,7 +266,11 @@ class _PaymentDrawerState extends State<PaymentDrawer> {
       if (!mounted) return;
       final members = [
         for (final row in detail.rows)
-          PaymentMemberPreset(id: row.memberId, name: row.name, due: row.totalDue),
+          PaymentMemberPreset(
+            id: row.memberId,
+            name: row.name,
+            due: row.totalDue,
+          ),
       ];
       final owed = members.where((m) => m.due > 0);
       final first = owed.isNotEmpty ? owed.first : members.firstOrNull;
@@ -428,6 +433,43 @@ class _PaymentDrawerState extends State<PaymentDrawer> {
     );
   }
 
+  /// Old input-field look from the drawer, now just opening the shared sheet
+  /// instead of a DropdownMenu.
+  Widget _selectionField({
+    required ThemeData theme,
+    required String value,
+    required VoidCallback? onTap,
+    String? labelText,
+    Widget? prefixIcon,
+    bool placeholder = false,
+  }) {
+    return PressScale(
+      enabled: onTap != null,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: InputDecorator(
+          decoration: InputDecoration(
+            labelText: labelText,
+            prefixIcon: prefixIcon,
+            suffixIcon: const Icon(Icons.keyboard_arrow_down),
+            enabled: onTap != null,
+          ),
+          child: Text(
+            value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: placeholder
+                ? theme.textTheme.bodyLarge?.copyWith(
+                    color: AppColors.secondaryText,
+                  )
+                : theme.textTheme.bodyLarge,
+          ),
+        ),
+      ),
+    );
+  }
+
   /// [soft] keeps the snapshot on screen: no spinner and no clearing of an
   /// amount the user may already have typed while the request was in flight.
   Future<void> _loadPeriods({bool soft = false}) async {
@@ -474,122 +516,79 @@ class _PaymentDrawerState extends State<PaymentDrawer> {
     return now;
   }
 
-  /// Material 3 menu surface matching the app's cards and outlines.
-  MenuStyle get _menuStyle => MenuStyle(
-    backgroundColor: WidgetStateProperty.all(AppColors.card),
-    surfaceTintColor: WidgetStateProperty.all(Colors.transparent),
-    shadowColor: WidgetStateProperty.all(
-      AppColors.mainText.withValues(alpha: 0.16),
+  /// Opens the same bottom-sheet picker used by the Payment Records method
+  /// filter, with the real payment methods only (no filter-style 'All').
+  Future<void> _pickMethod() async {
+    final picked = await showSelectionSheet<String>(
+      context: context,
+      title: 'Payment method',
+      options: [
+        for (final method in paymentMethods)
+          SelectionOption(
+            value: method,
+            label: method,
+            selected: method == _method,
+          ),
+      ],
+    );
+    if (picked == null || !mounted) return;
+    setState(() => _method = picked);
+  }
+
+  Widget _methodField() => _selectionField(
+    theme: Theme.of(context),
+    value: _method,
+    labelText: 'Method',
+    prefixIcon: const Icon(
+      Icons.payments_outlined,
+      size: 20,
+      color: AppColors.secondaryText,
     ),
-    elevation: WidgetStateProperty.all(8),
-    padding: WidgetStateProperty.all(const EdgeInsets.symmetric(vertical: 6)),
-    side: WidgetStateProperty.all(const BorderSide(color: AppColors.border)),
-    shape: WidgetStateProperty.all(
-      RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-    ),
-    maximumSize: WidgetStateProperty.all(const Size(double.infinity, 280)),
+    onTap: _pickMethod,
   );
 
-  IconData _methodIcon(String method) => switch (method) {
-    'Cash' => Icons.money_outlined,
-    'UPI' => Icons.qr_code_rounded,
-    'Bank Transfer' => Icons.account_balance_outlined,
-    _ => Icons.more_horiz,
-  };
+  /// Member picker with the same sheet UI. The balance text stays on each row
+  /// so the right person is still easy to spot in a full room.
+  Future<void> _pickMember() async {
+    final picked = await showSelectionSheet<PaymentMemberPreset>(
+      context: context,
+      title: 'Select member',
+      options: [
+        for (final member in _members)
+          SelectionOption(
+            value: member,
+            label: member.name,
+            leadingIcon: Icons.person_outline,
+            leadingIconColor: AppColors.secondaryText,
+            inlineText: inr(member.due),
+            inlineTextColor: member.due > 0
+                ? AppColors.danger
+                : AppColors.success,
+            selected: member.id == _memberId,
+          ),
+      ],
+    );
+    if (picked == null || picked.id == _memberId || !mounted) return;
+    _selectMember(picked.id);
+  }
 
-  /// Select-only Material 3 dropdown for the payment method. No keyboard, just
-  /// a compact menu anchored to the field.
-  Widget _methodDropdown() {
-    return DropdownMenu<String>(
-      // Rebuild when the selection changes so the field reflects state even
-      // though initialSelection is only read when the widget is created.
-      key: ValueKey('method-$_method'),
-      expandedInsets: EdgeInsets.zero,
-      initialSelection: _method,
-      label: const Text('Method'),
-      hintText: 'Choose method',
-      enableFilter: false,
-      enableSearch: false,
-      selectOnly: true,
-      requestFocusOnTap: false,
-      menuHeight: 240,
-      menuStyle: _menuStyle,
-      leadingIcon: const Icon(
-        Icons.payments_outlined,
+  Widget _memberField() {
+    final hasMember = _memberName.isNotEmpty;
+    final value = _members.isEmpty
+        ? 'No members'
+        : hasMember
+        ? _memberName
+        : 'Search or select member';
+    return _selectionField(
+      theme: Theme.of(context),
+      value: value,
+      prefixIcon: const Icon(
+        Icons.person_outline,
         size: 20,
         color: AppColors.secondaryText,
       ),
-      dropdownMenuEntries: [
-        for (final method in paymentMethods)
-          DropdownMenuEntry<String>(
-            value: method,
-            label: method,
-            leadingIcon: Icon(
-              _methodIcon(method),
-              size: 20,
-              color: AppColors.primary,
-            ),
-          ),
-      ],
-      onSelected: (value) {
-        if (value != null) setState(() => _method = value);
-      },
-    );
-  }
-
-  /// Searchable Material 3 dropdown for the member. Each row shows the balance
-  /// already known from the rooms snapshot, so the right person is easy to
-  /// pick even in a full room.
-  Widget _memberDropdown() {
-    if (_members.isEmpty) {
-      return _pickerField(theme: Theme.of(context), value: 'No members', onTap: null);
-    }
-    return DropdownMenu<String>(
-      key: ValueKey('member-$_memberId'),
-      expandedInsets: EdgeInsets.zero,
-      initialSelection: _memberId,
-      hintText: 'Search or select member',
-      enableFilter: true,
-      enableSearch: true,
-      requestFocusOnTap: true,
-      menuHeight: 280,
-      menuStyle: _menuStyle,
-      leadingIcon: const CircleAvatar(
-        radius: 12,
-        backgroundColor: AppColors.skySoft,
-        child: Icon(Icons.person_outline, size: 16, color: AppColors.sky),
-      ),
-      dropdownMenuEntries: [
-        for (final member in _members)
-          DropdownMenuEntry<String>(
-            value: member.id,
-            label: member.name,
-            labelWidget: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    member.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  inr(member.due),
-                  style: TextStyle(
-                    fontWeight: FontWeight.w700,
-                    color: member.due > 0
-                        ? AppColors.danger
-                        : AppColors.success,
-                  ),
-                ),
-              ],
-            ),
-          ),
-      ],
-      onSelected: (value) {
-        if (value != null && value != _memberId) _selectMember(value);
-      },
+      placeholder: !hasMember,
+      onTap: _members.isEmpty ? null : _pickMember,
     );
   }
 
@@ -934,7 +933,7 @@ class _PaymentDrawerState extends State<PaymentDrawer> {
           if (_membersLoading)
             const SkeletonBlock(height: 56)
           else
-            _memberDropdown(),
+            _memberField(),
           const SizedBox(height: 12),
         ],
         if (_memberId != null && _periodId != null) ...[
@@ -957,7 +956,7 @@ class _PaymentDrawerState extends State<PaymentDrawer> {
             ),
             const SizedBox(height: 12),
           ],
-          _methodDropdown(),
+          _methodField(),
           const SizedBox(height: 12),
           TextField(
             controller: _notes,

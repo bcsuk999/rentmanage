@@ -1,6 +1,6 @@
 {
-  "version": "1.6.16",
-  "build": 20,
-  "apkUrl": "https://raw.githubusercontent.com/bcsuk999/rentmanage/main/releases/rentmanage-arm64-v1.6.16.apk",
-  "message": "Drawer animations are smoother: the page underneath now stays still while the payment drawer opens and closes, including when another page is opened from it."
+  "version": "1.6.17",
+  "build": 21,
+  "apkUrl": "https://raw.githubusercontent.com/bcsuk999/rentmanage/main/releases/rentmanage-arm64-v1.6.17.apk",
+  "message": "Payment Records now support filtering by method and date, and exporting every matching record as PDF or Excel with allocation details. Payments stay sorted newest-first."
 }
