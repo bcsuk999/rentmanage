@@ -4,6 +4,7 @@ import 'api.dart';
 import 'app_theme.dart';
 import 'app_update_page.dart';
 import 'change_password_page.dart';
+import 'export_service.dart';
 import 'member_detail_page.dart';
 import 'member_form_page.dart';
 import 'motion.dart';
@@ -15,6 +16,153 @@ import 'success_page.dart';
 import 'status_colors.dart';
 import 'vacated_members_page.dart';
 import 'widgets.dart';
+
+/// Builds the dashboard report from the same data the rooms tab shows. One row
+/// per member keeps the money columns summable in Excel; a room with no member
+/// still gets a row so an empty room is never silently dropped.
+ExportTable buildHomeExportTable({
+  List<Room>? rooms,
+  List<SearchHit>? hits,
+  LandlordSummary? summary,
+  String searchTerm = '',
+  bool truncated = false,
+}) {
+  final rows = <List<String>>[];
+  final roomKeys = <String>[];
+
+  String amount(double value) => value.toStringAsFixed(0);
+  String roomLabel(String value) =>
+      value.trim().isEmpty ? '[ empty ]' : value;
+  String joined(DateTime? value) =>
+      value == null ? '-' : exportDayMonthYear(value);
+  void addRow(List<String> row, String roomKey) {
+    rows.add(row);
+    roomKeys.add(roomKey);
+  }
+
+  if (hits != null) {
+    for (final hit in hits) {
+      if (hit is SearchRoomHit) {
+        addRow(
+          [
+            roomLabel(hit.roomNumber),
+            hit.members.map((m) => m.name).join('\n'),
+            hit.members.map((m) => joined(m.joiningDate)).join('\n'),
+            hit.members.map((m) => m.mobile).join('\n'),
+            '-',
+            '-',
+            '-',
+          ],
+          'room:${hit.id}',
+        );
+      } else if (hit is SearchMemberHit) {
+        addRow(
+          [
+            roomLabel(hit.roomNumber ?? ''),
+            hit.name,
+            joined(hit.joiningDate),
+            hit.mobile,
+            amount(hit.rent),
+            amount(hit.pending),
+            amount(hit.overdue?.amount ?? 0),
+          ],
+          'room:${hit.roomId ?? hit.roomNumber ?? ''}',
+        );
+      }
+    }
+  } else {
+    for (final room in rooms ?? const <Room>[]) {
+      if (room.members.isEmpty) {
+        addRow(
+          [
+            roomLabel(room.roomNumber),
+            '-',
+            '-',
+            '-',
+            amount(room.totalRent),
+            amount(room.totalPending),
+            '0',
+          ],
+          'room:${room.id}',
+        );
+        continue;
+      }
+      for (final member in room.members) {
+        addRow(
+          [
+            roomLabel(room.roomNumber),
+            member.name,
+            joined(member.joiningDate),
+            member.mobile,
+            amount(member.rent),
+            amount(member.pending),
+            amount(member.overdue?.amount ?? 0),
+          ],
+          'room:${room.id}',
+        );
+      }
+    }
+  }
+
+  // One room cell spans all its members instead of repeating the room name.
+  final spans = <ExportCellSpan>[];
+  var start = 0;
+  while (start < roomKeys.length) {
+    var end = start + 1;
+    while (end < roomKeys.length && roomKeys[end] == roomKeys[start]) {
+      end++;
+    }
+    if (end - start > 1) {
+      spans.add(
+        ExportCellSpan(row: start, column: 0, rowSpan: end - start),
+      );
+      for (var i = start + 1; i < end; i++) {
+        rows[i][0] = '';
+      }
+    }
+    start = end;
+  }
+
+  return ExportTable(
+    title: 'Rooms Report',
+    fileNamePrefix: 'rooms',
+    headers: const [
+      'Room',
+      'Member',
+      'Joining date',
+      'Mobile',
+      'Rent amount',
+      'Current due',
+      'Overdue',
+    ],
+    rows: rows,
+    meta: [
+      'Generated: ${exportDateTime(DateTime.now())}',
+      if (searchTerm.isNotEmpty) 'Search: $searchTerm',
+      if (truncated) 'Search results were capped by the server.',
+    ],
+    summary: summary == null
+        ? const {}
+        : {
+            'Rooms': '${summary.totalRooms}',
+            'Members': '${summary.totalMembers}',
+            'Collected': inr(summary.collected),
+            'Due': inr(summary.due),
+            'Overdue': inr(summary.overdue),
+          },
+    moneyColumns: const {4, 5, 6},
+    columnWeights: const {
+      0: 1.2,
+      1: 1.4,
+      2: 1.4,
+      3: 1.3,
+      4: 1.1,
+      5: 1.1,
+      6: 1.1,
+    },
+    spans: spans,
+  );
+}
 
 class HomePage extends StatefulWidget {
   const HomePage({
@@ -523,6 +671,42 @@ class _HomePageState extends State<HomePage>
     if (mounted) _refreshList(keepList: true);
   }
 
+  /// Opens the shared export sheet for the dashboard or the overdue tab. The
+  /// sheet owns progress/result states; these loaders only build the table.
+  Future<void> _exportTab(int tab) async {
+    final Future<ExportTable?> Function() loadTable = switch (tab) {
+      0 => _buildHomeExportTable,
+      1 => () async {
+          final state = _overdueKey.currentState;
+          if (state == null) return null;
+          return state.buildExportTable();
+        },
+      _ => () async => null,
+    };
+    await showExportSheet(context, loadTable: loadTable);
+  }
+
+  /// Downloads every room/member matching the current dashboard scope, not
+  /// just the cards currently on screen. Search has its own endpoint, so use a
+  /// generous limit and surface the server's truncation flag in the report.
+  Future<ExportTable?> _buildHomeExportTable() async {
+    try {
+      if (_filtered) {
+        final results = await widget.api.search(_term, limit: 10000);
+        return buildHomeExportTable(
+          hits: results.results,
+          summary: _summary,
+          searchTerm: results.query.isEmpty ? _term : results.query,
+          truncated: results.truncated,
+        );
+      }
+      final rooms = await _loadRooms();
+      return buildHomeExportTable(rooms: rooms, summary: _summary);
+    } catch (_) {
+      return null;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -656,38 +840,51 @@ class _HomePageState extends State<HomePage>
         2 => 'Account',
         _ => 'Dashboard',
       }, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 20)),
-      actions: tab == 0
+      actions: tab == 0 || tab == 1
           ? [
-              PressScale(
-                child: Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    IconButton(
-                      tooltip: 'Overdue dues',
-                      icon: const Icon(Icons.notifications_outlined),
-                      onPressed: () => _goToTab(1),
-                    ),
-                    if (_hasOverdue)
-                      Positioned(
-                        top: 10,
-                        right: 10,
-                        child: Container(
-                          width: 9,
-                          height: 9,
-                          decoration: BoxDecoration(
-                            color: AppColors.danger,
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: AppColors.card,
-                              width: 1.5,
+              if (tab == 0) ...[
+                PressScale(
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      IconButton(
+                        tooltip: 'Overdue dues',
+                        icon: const Icon(Icons.notifications_outlined),
+                        onPressed: () => _goToTab(1),
+                      ),
+                      if (_hasOverdue)
+                        Positioned(
+                          top: 10,
+                          right: 10,
+                          child: Container(
+                            width: 9,
+                            height: 9,
+                            decoration: BoxDecoration(
+                              color: AppColors.danger,
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: AppColors.card,
+                                width: 1.5,
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-              const SizedBox(width: 4),
+                const SizedBox(width: 4),
+              ],
+              if (tab == 1)
+                Padding(
+                  padding: const EdgeInsets.only(right: 12),
+                  child: PressScale(
+                    child: IconButton(
+                      tooltip: 'Export',
+                      icon: const Icon(Icons.file_download_outlined),
+                      onPressed: () => _exportTab(tab),
+                    ),
+                  ),
+                ),
             ]
           : null,
     );
@@ -881,6 +1078,32 @@ class _HomePageState extends State<HomePage>
         ),
         const SizedBox(width: 6),
         _SearchButton(busy: _searching, onPressed: _submitSearch),
+        const SizedBox(width: 6),
+        PressScale(
+          child: Material(
+            color: AppColors.card,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+              side: const BorderSide(color: AppColors.border),
+            ),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(12),
+              onTap: () => _exportTab(0),
+              child: const SizedBox(
+                height: 38,
+                width: 38,
+                child: Tooltip(
+                  message: 'Export',
+                  child: Icon(
+                    Icons.file_download_outlined,
+                    color: AppColors.primary,
+                    size: 20,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
       ],
     );
   }
@@ -1178,8 +1401,9 @@ class _HomePageState extends State<HomePage>
   }
 }
 
-/// Filled magnifier button to the right of the search box. The request runs
-/// when it is tapped, so typing alone never hits the network.
+/// Outlined magnifier button to the right of the search box, styled like the
+/// export button. The request runs when it is tapped, so typing alone never
+/// hits the network.
 class _SearchButton extends StatelessWidget {
   const _SearchButton({required this.busy, required this.onPressed});
 
@@ -1196,15 +1420,21 @@ class _SearchButton extends StatelessWidget {
       child: PressScale(
         enabled: !busy,
         child: Material(
-          color: AppColors.primary,
-          borderRadius: BorderRadius.circular(12),
+          color: AppColors.card,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+            side: const BorderSide(color: AppColors.border),
+          ),
           child: InkWell(
             borderRadius: BorderRadius.circular(12),
             onTap: busy ? null : onPressed,
             child: const SizedBox(
-              height: 48,
-              width: 48,
-              child: Icon(Icons.search, color: Colors.white, size: 22),
+              height: 38,
+              width: 38,
+              child: Tooltip(
+                message: 'Search',
+                child: Icon(Icons.search, color: AppColors.primary, size: 20),
+              ),
             ),
           ),
         ),

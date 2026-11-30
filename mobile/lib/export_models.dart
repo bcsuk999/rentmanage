@@ -10,6 +10,27 @@ extension ExportFormatLabel on ExportFormat {
       : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 }
 
+/// A cell that occupies several consecutive data rows.
+///
+/// Used for a room name shared by multiple members: the name appears once and
+/// the cell grows to cover every member row in that room.
+class ExportCellSpan {
+  const ExportCellSpan({
+    required this.row,
+    required this.column,
+    required this.rowSpan,
+  });
+
+  /// Zero-based data row where the merged cell starts.
+  final int row;
+
+  /// Zero-based column index to merge vertically.
+  final int column;
+
+  /// Number of data rows the cell covers, including the first one.
+  final int rowSpan;
+}
+
 /// A page-agnostic description of a downloadable report.
 ///
 /// Money columns hold plain numeric strings; the PDF rendering adds the rupee
@@ -24,6 +45,7 @@ class ExportTable {
     this.summary = const {},
     this.moneyColumns = const {},
     this.columnWeights = const {},
+    this.spans = const [],
   });
 
   final String title;
@@ -42,6 +64,9 @@ class ExportTable {
 
   /// Relative column widths for the PDF table (defaults to 1).
   final Map<int, double> columnWeights;
+
+  /// Vertically merged cells, described with zero-based data row indexes.
+  final List<ExportCellSpan> spans;
 }
 
 /// Timestamped download name, shared by the native and browser savers.

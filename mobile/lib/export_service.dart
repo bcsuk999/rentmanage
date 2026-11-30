@@ -93,7 +93,7 @@ class _ExportSheetState extends State<_ExportSheet> {
       final table = await widget.loadTable();
       if (table == null) {
         throw const ExportFailure(
-          'Could not load payments for export. Try again.',
+          'Could not load the report. Try again.',
         );
       }
       if (table.rows.isEmpty) {
@@ -415,6 +415,165 @@ class _SheetSuccessAnimation extends StatelessWidget {
 // PDF
 // ---------------------------------------------------------------------------
 
+/// Builds the PDF table with every cell painted explicitly. Using hand-built
+/// rows instead of [pw.TableHelper] guarantees one solid header and one global
+/// light-gray/white stripe sequence across all columns, including the nested
+/// grid used for a room name that spans several member rows.
+pw.Widget _pdfReportTable(
+  ExportTable table, {
+  required pw.Font font,
+  required pw.TextStyle cellStyle,
+  required String Function(String) moneyText,
+}) {
+  final headerStyle = pw.TextStyle(
+    font: font,
+    fontSize: 8,
+    fontWeight: pw.FontWeight.bold,
+    color: PdfColors.white,
+  );
+  final line = PdfColor.fromInt(0xFFD9DEE8);
+  final cellPadding = const pw.EdgeInsets.symmetric(horizontal: 5, vertical: 4);
+  final headerDecoration = const pw.BoxDecoration(
+    color: PdfColor.fromInt(0xFF34405A),
+  );
+  final stripeDecoration = const pw.BoxDecoration(
+    color: PdfColor.fromInt(0xFFF1F3F5),
+  );
+  // No colour: the page's white shows through without painting a solid fill.
+  const plainDecoration = pw.BoxDecoration();
+  final border = pw.TableBorder.all(color: line, width: 0.5);
+
+  String textAt(int row, int column) {
+    final raw = table.rows[row][column];
+    return table.moneyColumns.contains(column) ? moneyText(raw) : raw;
+  }
+
+  pw.Alignment alignment(int column) => table.moneyColumns.contains(column)
+      ? pw.Alignment.centerRight
+      : pw.Alignment.centerLeft;
+
+  pw.BoxDecoration decorationFor(int row) =>
+      row.isEven ? stripeDecoration : plainDecoration;
+
+  pw.Widget cell(
+    String text, {
+    required int column,
+    required int row,
+    required bool header,
+  }) {
+    return pw.Container(
+      padding: cellPadding,
+      decoration: header ? headerDecoration : decorationFor(row),
+      alignment: alignment(column),
+      child: pw.Text(text, style: header ? headerStyle : cellStyle),
+    );
+  }
+
+  pw.Table grid({
+    required List<int> columns,
+    required List<int> dataRows,
+    bool includeHeader = true,
+  }) {
+    final children = <pw.TableRow>[];
+    if (includeHeader) {
+      children.add(
+        pw.TableRow(
+          verticalAlignment: pw.TableCellVerticalAlignment.middle,
+          children: [
+            for (final c in columns)
+              cell(table.headers[c], column: c, row: 0, header: true),
+          ],
+        ),
+      );
+    }
+    for (final r in dataRows) {
+      children.add(
+        pw.TableRow(
+          verticalAlignment: pw.TableCellVerticalAlignment.full,
+          children: [
+            for (final c in columns)
+              cell(textAt(r, c), column: c, row: r, header: false),
+          ],
+        ),
+      );
+    }
+    return pw.Table(
+      tableWidth: pw.TableWidth.max,
+      border: border,
+      columnWidths: {
+        for (var i = 0; i < columns.length; i++)
+          i: pw.FlexColumnWidth(table.columnWeights[columns[i]] ?? 1),
+      },
+      children: children,
+    );
+  }
+
+  final allColumns = List<int>.generate(table.headers.length, (i) => i);
+  if (table.spans.isEmpty) {
+    return grid(
+      columns: allColumns,
+      dataRows: List<int>.generate(table.rows.length, (i) => i),
+    );
+  }
+
+  final restColumns = allColumns.skip(1).toList();
+  final spanByRow = {for (final span in table.spans) span.row: span};
+  final groups = <List<int>>[];
+  var r = 0;
+  while (r < table.rows.length) {
+    final span = spanByRow[r];
+    var end = span == null ? r + 1 : r + span.rowSpan;
+    if (end > table.rows.length) end = table.rows.length;
+    groups.add([r, end]);
+    r = end;
+  }
+
+  final restWeight = table.columnWeights.entries
+      .where((entry) => entry.key > 0)
+      .fold<double>(0, (sum, entry) => sum + entry.value);
+
+  return pw.Table(
+    tableWidth: pw.TableWidth.max,
+    columnWidths: {
+      0: pw.FlexColumnWidth(table.columnWeights[0] ?? 1),
+      1: pw.FlexColumnWidth(restWeight <= 0 ? 1 : restWeight),
+    },
+    border: border,
+    children: [
+      pw.TableRow(
+        verticalAlignment: pw.TableCellVerticalAlignment.middle,
+        children: [
+          cell(table.headers[0], column: 0, row: 0, header: true),
+          grid(columns: restColumns, dataRows: const <int>[]),
+        ],
+      ),
+      for (var g = 0; g < groups.length; g++)
+        pw.TableRow(
+          verticalAlignment: pw.TableCellVerticalAlignment.full,
+          children: [
+            // Room cells alternate per room, not per member row. Passing the
+            // group index keeps the column striped even when a room spans
+            // several rows.
+            cell(
+              textAt(groups[g][0], 0),
+              column: 0,
+              row: g,
+              header: false,
+            ),
+            grid(
+              columns: restColumns,
+              dataRows: List.generate(
+                groups[g][1] - groups[g][0],
+                (i) => groups[g][0] + i,
+              ),
+              includeHeader: false,
+            ),
+          ],
+        ),
+    ],
+  );
+}
+
 Future<Uint8List> _buildPdf(ExportTable table) async {
   pw.Font font;
   bool rupeeFont;
@@ -507,51 +666,11 @@ Future<Uint8List> _buildPdf(ExportTable table) async {
           ),
         ],
         pw.SizedBox(height: 12),
-        pw.TableHelper.fromTextArray(
-          headers: table.headers,
-          data: table.rows
-              .map(
-                (row) => row.asMap().entries
-                    .map(
-                      (cell) => table.moneyColumns.contains(cell.key)
-                          ? moneyText(cell.value)
-                          : cell.value,
-                    )
-                    .toList(),
-              )
-              .toList(),
-          headerStyle: pw.TextStyle(
-            font: font,
-            fontSize: 8,
-            fontWeight: pw.FontWeight.bold,
-            color: PdfColors.white,
-          ),
-          headerDecoration: const pw.BoxDecoration(
-            color: PdfColor.fromInt(0xFF34405A),
-          ),
+        _pdfReportTable(
+          table,
+          font: font,
           cellStyle: baseStyle,
-          oddRowDecoration: const pw.BoxDecoration(color: PdfColor.fromInt(0xFFF5F7FB)),
-          cellPadding: const pw.EdgeInsets.symmetric(horizontal: 5, vertical: 4),
-          cellAlignments: {
-            for (var i = 0; i < table.headers.length; i++)
-              i: table.moneyColumns.contains(i)
-                  ? pw.Alignment.centerRight
-                  : pw.Alignment.centerLeft,
-          },
-          headerAlignments: {
-            for (var i = 0; i < table.headers.length; i++)
-              i: table.moneyColumns.contains(i)
-                  ? pw.Alignment.centerRight
-                  : pw.Alignment.centerLeft,
-          },
-          columnWidths: {
-            for (var i = 0; i < table.headers.length; i++)
-              i: pw.FlexColumnWidth(table.columnWeights[i] ?? 1),
-          },
-          border: pw.TableBorder.all(
-            color: PdfColor.fromInt(0xFFD9DEE8),
-            width: 0.5,
-          ),
+          moneyText: moneyText,
         ),
       ],
       footer: (context) => pw.Row(
@@ -595,6 +714,13 @@ Future<Uint8List> _buildXlsx(ExportTable table) async {
     numberFormat: NumFormat.standard_4,
     horizontalAlign: HorizontalAlign.Right,
   );
+  // Merged room names read better vertically centred in the tall cell.
+  final mergedStyle = CellStyle(
+    bold: true,
+    horizontalAlign: HorizontalAlign.Left,
+    verticalAlign: VerticalAlign.Center,
+    textWrapping: TextWrapping.WrapText,
+  );
   final titleStyle = CellStyle(
     bold: true,
     fontSize: 13,
@@ -622,6 +748,10 @@ Future<Uint8List> _buildXlsx(ExportTable table) async {
   }
   sheet.freezePanes(rows: 1);
 
+  final spanStarts = {
+    for (final span in table.spans) '${span.row}:${span.column}': span,
+  };
+
   for (var r = 0; r < table.rows.length; r++) {
     final row = table.rows[r];
     var maxLines = 1;
@@ -641,11 +771,24 @@ Future<Uint8List> _buildXlsx(ExportTable table) async {
         if (lines > maxLines) maxLines = lines;
         final cell = sheet.cell(index);
         cell.value = TextCellValue(row[c]);
-        cell.cellStyle = textStyle;
+        cell.cellStyle = spanStarts.containsKey('$r:$c') ? mergedStyle : textStyle;
       }
     }
     // Without a taller row the extra allocation lines stay hidden in Excel.
     sheet.setRowHeight(r + 1, (maxLines * 15).clamp(15, 90).toDouble());
+  }
+
+  for (final span in table.spans) {
+    sheet.merge(
+      CellIndex.indexByColumnRow(
+        columnIndex: span.column,
+        rowIndex: span.row + 1,
+      ),
+      CellIndex.indexByColumnRow(
+        columnIndex: span.column,
+        rowIndex: span.row + span.rowSpan,
+      ),
+    );
   }
 
   final summary = excel['Summary'];

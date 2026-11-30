@@ -2,6 +2,10 @@
     <!-- Network access for the rentmanage API (mobile data and Wi-Fi). -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Add member: show the device address book so the landlord can pick a
+         tenant's name and mobile instead of typing them. Read-only; this app
+         never writes or uploads the whole address book. -->
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
     <!-- Required so the in-app updater can hand a downloaded APK to the
          system package installer. The user grants this via the
          "Install unknown apps" screen (Permission.requestInstallPackages). -->

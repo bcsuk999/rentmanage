@@ -176,18 +176,21 @@ Route<T> smoothRoute<T>(Widget page, {RouteSettings? settings}) {
 }
 
 /// Staggered blurred rise for stacked items (list rows, cards, sections).
-/// Wrap each item and give it an incremental [delay].
+/// Wrap each item and give it an incremental [delay]. Reduced-motion users get
+/// the finished widget immediately, with no travel or fade to wait through.
 class Reveal extends StatefulWidget {
   const Reveal({
     super.key,
     required this.child,
     this.delay = Duration.zero,
+    this.duration = MotionDuration.verySlow,
     this.offset = MotionDistance.medium,
     this.blur = 0,
   });
 
   final Widget child;
   final Duration delay;
+  final Duration duration;
   final double offset;
   final double blur;
 
@@ -200,11 +203,12 @@ class _RevealState extends State<Reveal> with SingleTickerProviderStateMixin {
   late final Animation<double> _opacity;
   late final Animation<Offset> _slide;
   late final Animation<double> _blur;
+  bool _started = false;
 
   @override
   void initState() {
     super.initState();
-    _c = AnimationController(vsync: this, duration: MotionDuration.verySlow);
+    _c = AnimationController(vsync: this, duration: widget.duration);
     final curved = CurvedAnimation(parent: _c, curve: MotionCurve.smoothOut);
     _opacity = curved;
     _slide = Tween<Offset>(
@@ -215,7 +219,18 @@ class _RevealState extends State<Reveal> with SingleTickerProviderStateMixin {
       begin: widget.blur,
       end: 0,
     ).animate(CurvedAnimation(parent: _c, curve: MotionCurve.easeInOut));
-    if (widget.delay == Duration.zero) {
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    // MediaQuery must be read after initState, and only once: later dependency
+    // changes must not restart an animation that is already in flight.
+    if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) {
+      _c.value = 1;
+    } else if (widget.delay == Duration.zero) {
       _c.forward();
     } else {
       Future.delayed(widget.delay, () {

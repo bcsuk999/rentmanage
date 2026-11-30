@@ -4,6 +4,7 @@ import 'api.dart';
 import 'app_theme.dart';
 import 'export_service.dart';
 import 'filter_bottom_sheet.dart';
+import 'motion.dart';
 import 'payment_allocation.dart';
 import 'status_colors.dart';
 import 'widgets.dart';
@@ -118,12 +119,20 @@ const _exportMonths = [
   'Dec',
 ];
 
-/// Date-only cycle labels must stay on the calendar day the backend sent;
-/// converting a date-only ISO string to UTC would shift it by a day.
+/// Date-only cycle labels must stay on the calendar day the caller supplied;
+/// converting a UTC date-only value to local time could shift it by a day.
+String exportShortDate(DateTime value) =>
+    '${value.day} ${_exportMonths[value.month - 1]}';
+
+/// A date-only report value, e.g. `26 Sept 2026`, without a clock time.
+String exportDayMonthYear(DateTime value) =>
+    '${exportShortDate(value)} ${value.year}';
+
+/// Date-only ISO labels must stay on the calendar day the backend sent.
 String _exportShortDate(String iso) {
   final d = DateTime.tryParse(iso);
   if (d == null) return iso;
-  return '${d.day} ${_exportMonths[d.month - 1]}';
+  return exportShortDate(d);
 }
 
 String _exportTime(DateTime value) {
@@ -664,11 +673,20 @@ class PaymentHistoryListState extends State<PaymentHistoryList> {
             ),
           );
         }
+        // Key by record id so newly loaded/filtered rows replay the fade while
+        // rows already on screen keep their finished state. Stagger is capped
+        // at eight rows so long histories never turn into a waiting game.
         final card = Padding(
           padding: const EdgeInsets.only(bottom: 10),
-          child: _PaymentCard(
-            record: _rows[index],
-            compactCard: widget.embedded,
+          child: Reveal(
+            key: ValueKey('payment-${_rows[index].id}'),
+            delay: MotionDuration.stagger * (index % 8),
+            duration: MotionDuration.fast,
+            offset: MotionDistance.base,
+            child: _PaymentCard(
+              record: _rows[index],
+              compactCard: widget.embedded,
+            ),
           ),
         );
         // The global page centres a phone-width column. Embedded in member
@@ -693,7 +711,8 @@ class PaymentHistoryListState extends State<PaymentHistoryList> {
   }
 }
 
-/// Square primary search trigger sitting to the right of the search field.
+/// Outlined magnifier trigger sitting to the right of the search field,
+/// styled like the filter button next to it.
 class _SearchButton extends StatelessWidget {
   const _SearchButton({required this.onPressed});
 
@@ -702,15 +721,26 @@ class _SearchButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: AppColors.primary,
+      color: AppColors.card,
       borderRadius: BorderRadius.circular(12),
       child: InkWell(
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(12),
         onTap: () => onPressed(),
-        child: const SizedBox(
-          height: 38,
-          width: 38,
-          child: Icon(Icons.search, color: Colors.white, size: 20),
+        child: Tooltip(
+          message: 'Search',
+          child: Container(
+            height: 38,
+            width: 38,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: AppColors.border),
+            ),
+            child: const Icon(
+              Icons.search,
+              color: AppColors.primary,
+              size: 20,
+            ),
+          ),
         ),
       ),
     );

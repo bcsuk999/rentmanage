@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'api.dart';
 import 'app_theme.dart';
+import 'contacts_picker_page.dart';
 import 'motion.dart';
 import 'status_colors.dart';
 import 'success_page.dart';
@@ -122,6 +123,20 @@ class _MemberFormPageState extends State<MemberFormPage> {
       lastDate: DateTime.now(),
     );
     if (picked != null) setState(() => _start = picked);
+  }
+
+  /// Open the Khata-book style address book and fill name + mobile from the
+  /// contact the landlord taps. Only offered while adding a new member.
+  Future<void> _pickFromContacts() async {
+    final choice = await Navigator.of(context).push<ContactChoice>(
+      MaterialPageRoute(builder: (_) => const ContactsPickerPage()),
+    );
+    if (choice == null || !mounted) return;
+    setState(() {
+      _name.text = choice.name;
+      _mobile.text = choice.phone;
+      _error = null;
+    });
   }
 
   Future<void> _submit() async {
@@ -256,6 +271,14 @@ class _MemberFormPageState extends State<MemberFormPage> {
                   ),
                   child: Text(_error!),
                 ),
+              ),
+              const SizedBox(height: 12),
+            ],
+            if (!widget.isEdit) ...[
+              OutlinedButton.icon(
+                onPressed: _pickFromContacts,
+                icon: const Icon(Icons.contacts_outlined),
+                label: const Text('Choose from contacts'),
               ),
               const SizedBox(height: 12),
             ],

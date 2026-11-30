@@ -1118,11 +1118,13 @@ class SearchRoomMember {
     required this.name,
     required this.mobile,
     required this.status,
+    this.joiningDate,
   });
 
   final String id;
   final String name;
   final String mobile;
+  final DateTime? joiningDate;
 
   /// 'active' or 'inactive'.
   final String status;
@@ -1133,6 +1135,9 @@ class SearchRoomMember {
         name: '${json['name']}',
         mobile: '${json['mobile'] ?? ''}',
         status: '${json['status'] ?? 'active'}',
+        joiningDate: json['joiningDate'] == null
+            ? null
+            : DateTime.tryParse('${json['joiningDate']}'),
       );
 }
 
@@ -1156,6 +1161,7 @@ class SearchMemberHit extends SearchHit {
     this.dueDate,
     this.vacatingDate,
     this.overdue,
+    this.joiningDate,
   });
 
   final String id;
@@ -1185,6 +1191,9 @@ class SearchMemberHit extends SearchHit {
 
   /// Unpaid rent from cycles that already ended.
   final MemberOverdue? overdue;
+
+  /// When the member joined, carried through for downloadable reports.
+  final DateTime? joiningDate;
 
   /// True for someone who has left, whose figures are history not dues.
   bool get isVacated => status == 'inactive';
@@ -1220,6 +1229,9 @@ class SearchMemberHit extends SearchHit {
           ? null
           : DateTime.tryParse('${json['vacatingDate']}'),
       overdue: overdue == null ? null : MemberOverdue.fromJson(overdue),
+      joiningDate: json['joiningDate'] == null
+          ? null
+          : DateTime.tryParse('${json['joiningDate']}'),
     );
   }
 }

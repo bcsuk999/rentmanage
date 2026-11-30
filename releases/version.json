@@ -1,6 +1,6 @@
 {
-  "version": "1.6.17",
-  "build": 21,
-  "apkUrl": "https://raw.githubusercontent.com/bcsuk999/rentmanage/main/releases/rentmanage-arm64-v1.6.17.apk",
-  "message": "Payment Records now support filtering by method and date, and exporting every matching record as PDF or Excel with allocation details. Payments stay sorted newest-first."
+  "version": "1.6.18",
+  "build": 22,
+  "apkUrl": "https://raw.githubusercontent.com/bcsuk999/rentmanage/main/releases/rentmanage-arm64-v1.6.18.apk",
+  "message": "Add member can now fill name and mobile from a contact, and the dashboard, overdue tab and payment records all export to PDF or Excel with grouped rows and summaries."
 }

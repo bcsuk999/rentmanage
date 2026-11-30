@@ -1,0 +1,6 @@
+- Add Member now offers 'Choose from contacts': pick a tenant from the device address book to fill name and mobile automatically
+- Contact numbers are normalized to a 10-digit Indian mobile (+91, 0091 and leading STD zero are handled) and filtered to valid numbers
+- Export button added to the dashboard and overdue tab, alongside Payment Records
+- Rooms report has one summable row per member with joining date, plus empty rooms; room cells are merged in PDF and Excel
+- Overdue report includes each overdue cycle with real period dates and a Summary sheet in Excel
+- Reduced-motion users now skip the reveal animation entirely, without touching MediaQuery during initState

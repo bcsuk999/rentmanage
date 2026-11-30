@@ -2,10 +2,150 @@ import 'package:flutter/material.dart';
 
 import 'api.dart';
 import 'app_theme.dart';
+import 'export_service.dart';
 import 'motion.dart';
 import 'payment_drawer.dart';
+import 'payment_history_page.dart';
 import 'status_colors.dart';
 import 'widgets.dart';
+
+/// Days since the member's earliest overdue period ended.
+int overdueDays(OverdueMember m) {
+  DateTime? earliest;
+  for (final p in m.periods) {
+    final end = p.end;
+    if (end == null) continue;
+    if (earliest == null || end.isBefore(earliest)) earliest = end;
+  }
+  if (earliest == null) return 0;
+  final now = DateTime.now();
+  final days = now
+      .difference(DateTime(earliest.year, earliest.month, earliest.day))
+      .inDays;
+  return days < 0 ? 0 : days;
+}
+
+/// The same bucket rule used by the filter chips and the downloadable report.
+bool overdueMemberInBucket(OverdueMember m, String bucket) {
+  final days = overdueDays(m);
+  return switch (bucket) {
+    '1–7 days' => days >= 1 && days <= 7,
+    '8–30 days' => days >= 8 && days <= 30,
+    '30+ days' => days > 30,
+    _ => true,
+  };
+}
+
+/// One line per overdue period, e.g. `₹5,000 [11 Sept 2026 - 10 Oct 2026]`.
+String overduePeriodCell(OverdueMember m) {
+  final lines = <String>[];
+  for (final p in m.periods) {
+    final start = p.start == null ? '' : exportDayMonthYear(p.start!);
+    final end = p.end == null ? '' : exportDayMonthYear(p.end!);
+    final range = switch ((start.isEmpty, end.isEmpty)) {
+      (true, true) => '',
+      (true, false) => end,
+      (false, true) => start,
+      (false, false) => '$start - $end',
+    };
+    final amount = inr(p.pending);
+    lines.add(range.isEmpty ? amount : '$amount [$range]');
+  }
+  return lines.join('\n');
+}
+
+/// Builds the overdue report for the currently selected days-overdue bucket.
+ExportTable buildOverdueExportTable(OverdueReport report, String bucket) {
+  final members = report.members
+      .where((m) => overdueMemberInBucket(m, bucket))
+      .toList()
+      // The API does not guarantee members arrive grouped by room. Sorting
+      // here keeps one room's members adjacent so the room cell can span them
+      // instead of repeating the same name down the report.
+      ..sort((a, b) {
+        final byRoom = a.roomNumber.trim().toLowerCase().compareTo(
+              b.roomNumber.trim().toLowerCase(),
+            );
+        if (byRoom != 0) return byRoom;
+        return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+      });
+  final rows = <List<String>>[];
+  final roomKeys = <String>[];
+
+  String roomLabel(String value) =>
+      value.trim().isEmpty ? '[ empty ]' : value;
+  for (final m in members) {
+    rows.add(<String>[
+      roomLabel(m.roomNumber),
+      m.name,
+      m.mobile,
+      '${overdueDays(m)}',
+      overduePeriodCell(m),
+      m.currentPending.toStringAsFixed(0),
+      (m.totalOverdue + m.currentPending).toStringAsFixed(0),
+    ]);
+    roomKeys.add('room:${m.roomNumber.trim()}');
+  }
+
+  // One room cell spans every overdue member in that room.
+  final spans = <ExportCellSpan>[];
+  var start = 0;
+  while (start < roomKeys.length) {
+    var end = start + 1;
+    while (end < roomKeys.length && roomKeys[end] == roomKeys[start]) {
+      end++;
+    }
+    if (end - start > 1) {
+      spans.add(
+        ExportCellSpan(row: start, column: 0, rowSpan: end - start),
+      );
+      for (var i = start + 1; i < end; i++) {
+        rows[i][0] = '';
+      }
+    }
+    start = end;
+  }
+  final currentDue = members.fold<double>(0, (sum, m) => sum + m.currentPending);
+  final totalOverdue = members.fold<double>(0, (sum, m) => sum + m.totalOverdue);
+
+  return ExportTable(
+    title: 'Overdue Report',
+    fileNamePrefix: 'overdue',
+    headers: const [
+      'Room',
+      'Member',
+      'Phone',
+      'Days overdue',
+      'Overdue',
+      'Current due',
+      'Total due',
+    ],
+    rows: rows,
+    meta: [
+      'Generated: ${exportDateTime(DateTime.now())}',
+      'Bucket: $bucket',
+      if (members.length != report.members.length)
+        'Showing ${members.length} of ${report.members.length} overdue members',
+    ],
+    summary: {
+      'Members': '${members.length}',
+      'Periods': '${members.fold<int>(0, (sum, m) => sum + m.periods.length)}',
+      'Current due': inr(currentDue),
+      'Overdue': inr(totalOverdue),
+    },
+    moneyColumns: const {5, 6},
+    columnWeights: const {
+      0: 1.0,
+      1: 1.3,
+      2: 1.3,
+      3: 1.1,
+      4: 3.5,
+      5: 1.1,
+      6: 1.2,
+    },
+    spans: spans,
+  );
+}
 
 /// Overdue tab: red summary, days-overdue buckets, per-period quick payment.
 class OverduePage extends StatefulWidget {
@@ -144,34 +284,18 @@ class OverduePageState extends State<OverduePage> {
     await _load();
   }
 
-  /// Days since the member's earliest overdue period ended.
-  int _daysOverdue(OverdueMember m) {
-    DateTime? earliest;
-    for (final p in m.periods) {
-      final end = p.end;
-      if (end == null) continue;
-      if (earliest == null || end.isBefore(earliest)) earliest = end;
-    }
-    if (earliest == null) return 0;
-    final now = DateTime.now();
-    final days = now
-        .difference(DateTime(earliest.year, earliest.month, earliest.day))
-        .inDays;
-    return days < 0 ? 0 : days;
-  }
+  /// Shared with the export builder so the list and the file agree.
+  int _daysOverdue(OverdueMember m) => overdueDays(m);
 
-  bool _inBucket(OverdueMember m) {
-    final d = _daysOverdue(m);
-    switch (_bucket) {
-      case '1–7 days':
-        return d >= 1 && d <= 7;
-      case '8–30 days':
-        return d >= 8 && d <= 30;
-      case '30+ days':
-        return d > 30;
-      default:
-        return true;
+  bool _inBucket(OverdueMember m) => overdueMemberInBucket(m, _bucket);
+
+  /// Used by the overdue tab's export button in the parent app bar.
+  Future<ExportTable> buildExportTable() async {
+    final report = _report ?? widget.initialReport;
+    if (report == null) {
+      throw const ExportFailure('Overdue report is not loaded yet.');
     }
+    return buildOverdueExportTable(report, _bucket);
   }
 
   Future<void> _record(OverdueMember m, OverduePeriod _) async {
