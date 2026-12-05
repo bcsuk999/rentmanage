@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
@@ -679,15 +680,21 @@ class ApiClient {
   }
 
   /// Upload member image (avatar, aadhaar-front, aadhaar-back).
+  ///
+  /// Bytes instead of a path so the same call works on native and web, where
+  /// the picker returns a `blob:` URL rather than a file.
   Future<Map<String, dynamic>> uploadMemberImage({
     required String memberId,
     required String kind, // avatar | aadhaar-front | aadhaar-back
-    required String filePath,
+    required Uint8List bytes,
+    String filename = 'image.webp',
   }) async {
     final uri = Uri.parse('$baseUrl/api/members/$memberId/images/$kind');
     final req = http.MultipartRequest('POST', uri);
     if (token != null) req.headers['Authorization'] = 'Bearer $token';
-    req.files.add(await http.MultipartFile.fromPath('image', filePath));
+    req.files.add(
+      http.MultipartFile.fromBytes('image', bytes, filename: filename),
+    );
     final streamed = await req.send().timeout(_requestTimeout);
     final res = await http.Response.fromStream(streamed);
     if (res.statusCode != 200) _throw(res);
@@ -1644,6 +1651,8 @@ class MemberProfile {
   String get name => '${member['name']}';
   String get mobile => '${member['mobile'] ?? ''}';
   String get aadhaar => '${member['aadhaarNumber'] ?? ''}';
+  String get parentName => '${member['parentName'] ?? ''}';
+  String get parentMobile => '${member['parentMobile'] ?? ''}';
   String get status => '${member['status'] ?? 'active'}';
   bool get isActive => status.toLowerCase() == 'active';
   DateTime? get vacatingDate => _asDate(member['vacatingDate']);

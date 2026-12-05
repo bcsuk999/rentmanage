@@ -1,3 +1,6 @@
+import 'dart:typed_data';
+
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:image_picker/image_picker.dart';
@@ -112,12 +115,14 @@ Future<XFile?> pickMemberImage(
   );
 }
 
-/// Compress an image locally before it goes to the API.
+/// Compress an image locally and return the bytes to upload.
 ///
 /// The server re-encodes everything with `sharp`, so this is purely a bandwidth
-/// and latency optimization. If compression is unavailable on the current
-/// platform we fall back to the original file so the upload still works.
-Future<String> prepareMemberImage(XFile file, MemberImageKind kind) async {
+/// and latency optimization. Web has no `flutter_image_compress` backend, and
+/// native compression can fail, so both cases fall back to the picked bytes so
+/// the upload still works.
+Future<Uint8List> prepareMemberImage(XFile file, MemberImageKind kind) async {
+  if (kIsWeb) return file.readAsBytes();
   try {
     final dir = await getTemporaryDirectory();
     // One stable name per slot: repeated picks overwrite the old temp file
@@ -133,9 +138,10 @@ Future<String> prepareMemberImage(XFile file, MemberImageKind kind) async {
       keepExif: false,
       numberOfRetries: 1,
     );
-    return result?.path ?? file.path;
+    if (result == null) return file.readAsBytes();
+    return XFile(result.path).readAsBytes();
   } catch (_) {
-    return file.path;
+    return file.readAsBytes();
   }
 }
 

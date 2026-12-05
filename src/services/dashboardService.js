@@ -139,6 +139,8 @@ function matchesMember(member, term) {
   if (String(member.name).toLowerCase().includes(term)) return 'name';
   if (String(member.mobile).includes(term)) return 'mobile';
   if (member.aadhaarNumber && String(member.aadhaarNumber).includes(term)) return 'aadhaarNumber';
+  if (member.parentName && String(member.parentName).toLowerCase().includes(term)) return 'parentName';
+  if (member.parentMobile && String(member.parentMobile).includes(term)) return 'parentMobile';
   return null;
 }
 
@@ -435,7 +437,7 @@ async function summary({ from = null, to = null, ownerId = null } = {}) {
 }
 
 const MEMBER_FIELDS =
-  'roomId name mobile aadhaarNumber monthlyRent rentStartDate joiningDate vacatingDate status avatar aadhaarFront aadhaarBack kycStatus';
+  'roomId name mobile aadhaarNumber parentName parentMobile monthlyRent rentStartDate joiningDate vacatingDate status avatar aadhaarFront aadhaarBack kycStatus';
 
 /**
  * Search rooms and members by one free-text term, with no period: every hit
@@ -519,6 +521,8 @@ async function search({
       name: member.name,
       mobile: member.mobile,
       aadhaarNumber: member.aadhaarNumber || '',
+      parentName: member.parentName || '',
+      parentMobile: member.parentMobile || '',
       monthlyRent: member.monthlyRent || 0,
       rentStartDate: member.rentStartDate || null,
       joiningDate: member.joiningDate || null,

@@ -113,6 +113,8 @@ class _MemberDetailPageState extends State<MemberDetailPage> {
             monthlyRent: profile.monthlyRent,
             rentStartDate: profile.rentStartDate ?? DateTime.now(),
             aadhaarNumber: profile.aadhaar,
+            parentName: profile.parentName,
+            parentMobile: profile.parentMobile,
           ),
         ),
       ),
@@ -183,11 +185,12 @@ class _MemberDetailPageState extends State<MemberDetailPage> {
       _docsBusyLabel = 'Uploading ${kind.label.toLowerCase()}…';
     });
     try {
-      final filePath = await prepareMemberImage(picked, kind);
+      final bytes = await prepareMemberImage(picked, kind);
       await widget.api.uploadMemberImage(
         memberId: profile.id,
         kind: kind.apiValue,
-        filePath: filePath,
+        bytes: bytes,
+        filename: '${kind.apiValue}.webp',
       );
       if (!mounted) return;
       toastOk(context, '${kind.label} uploaded.');
@@ -859,6 +862,10 @@ class _MemberDetailPageState extends State<MemberDetailPage> {
     final fields = <Widget>[
       field('Name', profile.name),
       if (profile.mobile.isNotEmpty) field('Mobile', '+91 ${profile.mobile}'),
+      if (profile.parentName.isNotEmpty)
+        field('Parent name', profile.parentName),
+      if (profile.parentMobile.isNotEmpty)
+        field('Parent mobile', '+91 ${profile.parentMobile}'),
       field('Aadhaar no', profile.aadhaar.isEmpty ? '—' : profile.aadhaar),
       field(
         'Joined on',

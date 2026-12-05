@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -7,6 +5,7 @@ import 'api.dart';
 import 'app_theme.dart';
 import 'contacts_picker_page.dart';
 import 'member_image_utils.dart';
+import 'member_image_view.dart';
 import 'motion.dart';
 import 'status_colors.dart';
 import 'success_page.dart';
@@ -75,6 +74,8 @@ class RoomMemberFormData {
     required this.monthlyRent,
     required this.rentStartDate,
     this.aadhaarNumber,
+    this.parentName,
+    this.parentMobile,
   });
 
   final String id;
@@ -83,11 +84,15 @@ class RoomMemberFormData {
   final double monthlyRent;
   final DateTime rentStartDate;
   final String? aadhaarNumber;
+  final String? parentName;
+  final String? parentMobile;
 }
 
 class _MemberFormPageState extends State<MemberFormPage> {
   final _name = TextEditingController();
   final _mobile = TextEditingController();
+  final _parentName = TextEditingController();
+  final _parentMobile = TextEditingController();
   final _rent = TextEditingController();
   final _aadhaar = TextEditingController();
   late DateTime _start;
@@ -113,6 +118,8 @@ class _MemberFormPageState extends State<MemberFormPage> {
     if (m != null) {
       _name.text = m.name;
       _mobile.text = m.mobile;
+      _parentName.text = m.parentName ?? '';
+      _parentMobile.text = m.parentMobile ?? '';
       _rent.text = m.monthlyRent.toStringAsFixed(0);
       _aadhaar.text = m.aadhaarNumber ?? '';
     }
@@ -122,6 +129,8 @@ class _MemberFormPageState extends State<MemberFormPage> {
   void dispose() {
     _name.dispose();
     _mobile.dispose();
+    _parentName.dispose();
+    _parentMobile.dispose();
     _rent.dispose();
     _aadhaar.dispose();
     super.dispose();
@@ -207,11 +216,12 @@ class _MemberFormPageState extends State<MemberFormPage> {
         });
       }
       try {
-        final filePath = await prepareMemberImage(file, entry.key);
+        final bytes = await prepareMemberImage(file, entry.key);
         await widget.api.uploadMemberImage(
           memberId: memberId,
           kind: entry.key.apiValue,
-          filePath: filePath,
+          bytes: bytes,
+          filename: '${entry.key.apiValue}.webp',
         );
       } on ApiException catch (e) {
         failures.add('${entry.key.label}: ${e.message}');
@@ -267,6 +277,8 @@ class _MemberFormPageState extends State<MemberFormPage> {
     final payload = {
       'name': _name.text.trim(),
       'mobile': _mobile.text.trim(),
+      'parentName': _parentName.text.trim(),
+      'parentMobile': _parentMobile.text.trim(),
       'monthlyRent': _rent.text.trim(),
       'rentStartDate': _dateInput(_start),
       if (_aadhaar.text.trim().isNotEmpty)
@@ -384,21 +396,26 @@ class _MemberFormPageState extends State<MemberFormPage> {
           const SizedBox(height: 12),
           _avatarTile(),
           const SizedBox(height: 2),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            dense: true,
-            value: _uploadLater,
-            onChanged: _busy
-                ? null
-                : (value) {
-                    setState(() {
-                      _uploadLater = value;
-                      if (value) _error = null;
-                    });
-                  },
-            title: const Text('Save now, upload Aadhaar later'),
-            subtitle: const Text(
-              'Adds the member with a pending KYC reminder. You can upload from the profile anytime.',
+          // The card above paints a background, which hides a ListTile's ink.
+          // Give the switch its own transparent Material to paint on.
+          Material(
+            type: MaterialType.transparency,
+            child: SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              value: _uploadLater,
+              onChanged: _busy
+                  ? null
+                  : (value) {
+                      setState(() {
+                        _uploadLater = value;
+                        if (value) _error = null;
+                      });
+                    },
+              title: const Text('Save now, upload Aadhaar later'),
+              subtitle: const Text(
+                'Adds the member with a pending KYC reminder. You can upload from the profile anytime.',
+              ),
             ),
           ),
         ],
@@ -435,7 +452,7 @@ class _MemberFormPageState extends State<MemberFormPage> {
                     fit: StackFit.expand,
                     children: [
                       if (has)
-                        Image.file(File(pick.path), fit: BoxFit.cover)
+                        memberImageWidget(pick.path)
                       else
                         Container(
                           color: AppColors.neutralChip,
@@ -520,7 +537,7 @@ class _MemberFormPageState extends State<MemberFormPage> {
         CircleAvatar(
           radius: 24,
           backgroundColor: AppColors.skySoft,
-          backgroundImage: has ? FileImage(File(_avatarPick!.path)) : null,
+          backgroundImage: has ? memberImageProvider(_avatarPick!.path) : null,
           child: has
               ? null
               : const Icon(
@@ -700,6 +717,24 @@ class _MemberFormPageState extends State<MemberFormPage> {
                   minWidth: 0,
                   minHeight: 0,
                 ),
+              ),
+              keyboardType: TextInputType.number,
+              maxLength: 10,
+              textInputAction: TextInputAction.next,
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _parentName,
+              decoration: const InputDecoration(
+                labelText: "Parent / guardian name (optional)",
+              ),
+              textInputAction: TextInputAction.next,
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _parentMobile,
+              decoration: const InputDecoration(
+                labelText: "Parent / guardian mobile (optional)",
               ),
               keyboardType: TextInputType.number,
               maxLength: 10,

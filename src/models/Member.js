@@ -39,6 +39,8 @@ const memberSchema = new mongoose.Schema(
       match: [/^[0-9]{10}$/, 'Mobile number must be 10 digits'],
     },
     aadhaarNumber: { type: String, trim: true, maxlength: 14 },
+    parentName: { type: String, trim: true, maxlength: 120 },
+    parentMobile: { type: String, trim: true, maxlength: 10 },
     address: { type: String, trim: true, maxlength: 500 },
     emergencyContact: { type: String, trim: true, maxlength: 120 },
     monthlyRent: {

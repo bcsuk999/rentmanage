@@ -13,6 +13,7 @@ const {
   ValidationError,
   collect,
   optionalAadhaar,
+  optionalMobile,
   optionalText,
   requireAmount,
   requireDate,
@@ -75,6 +76,8 @@ async function createMember(body, ownerId) {
     name: requireText(body.name, 'Name', { max: 120 }),
     mobile: requireMobile(body.mobile),
     aadhaarNumber: ok(() => optionalAadhaar(body.aadhaarNumber)),
+    parentName: ok(() => optionalText(body.parentName, 'Parent name', { max: 120 })),
+    parentMobile: ok(() => optionalMobile(body.parentMobile, 'Parent mobile')),
     address: ok(() => optionalText(body.address, 'Address', { max: 500 })),
     emergencyContact: ok(() => optionalText(body.emergencyContact, 'Emergency contact', { max: 120 })),
     monthlyRent: requireAmount(body.monthlyRent, 'Monthly rent'),
@@ -115,6 +118,14 @@ async function updateMember(id, body, ownerId) {
     mobile: body.mobile === undefined ? member.mobile : requireMobile(body.mobile),
     aadhaarNumber:
       body.aadhaarNumber === undefined ? member.aadhaarNumber : ok(() => optionalAadhaar(body.aadhaarNumber)),
+    parentName:
+      body.parentName === undefined
+        ? member.parentName
+        : ok(() => optionalText(body.parentName, 'Parent name', { max: 120 })),
+    parentMobile:
+      body.parentMobile === undefined
+        ? member.parentMobile
+        : ok(() => optionalMobile(body.parentMobile, 'Parent mobile')),
     address: body.address === undefined ? member.address : ok(() => optionalText(body.address, 'Address', { max: 500 })),
     emergencyContact:
       body.emergencyContact === undefined
@@ -332,7 +343,13 @@ async function searchMembers({ search = '', roomId = null, status = 'active', ow
   if (roomId) query.roomId = toObjectId(roomId, 'roomId');
   if (search && search.trim()) {
     const rx = { $regex: search.trim(), $options: 'i' };
-    query.$or = [{ name: rx }, { mobile: rx }, { aadhaarNumber: rx }];
+    query.$or = [
+      { name: rx },
+      { mobile: rx },
+      { aadhaarNumber: rx },
+      { parentName: rx },
+      { parentMobile: rx },
+    ];
   }
   return Member.find(query).sort({ name: 1 }).limit(50).lean();
 }

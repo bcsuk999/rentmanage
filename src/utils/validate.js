@@ -82,6 +82,12 @@ function requireMobile(value, field = 'Mobile') {
   return v;
 }
 
+/** Parent/guardian mobile is optional; when supplied it must be 10 digits. */
+function optionalMobile(value, field = 'Mobile') {
+  if (isBlank(value)) return undefined;
+  return requireMobile(value, field);
+}
+
 /** Aadhaar is optional. Stores 12 digits (spaces/dashes removed) when supplied. */
 function optionalAadhaar(value, field = 'Aadhaar') {
   if (isBlank(value)) return undefined;
@@ -150,6 +156,7 @@ module.exports = {
   oneOf,
   optionalAadhaar,
   optionalDate,
+  optionalMobile,
   optionalText,
   requireAmount,
   requireCapacity,

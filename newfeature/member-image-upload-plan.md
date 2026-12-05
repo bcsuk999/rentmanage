@@ -297,6 +297,7 @@ Return updated member payload including:
 - [x] Member detail image management UI
 - [x] Local compression before upload
 - [x] Upload progress + retry UX
+- [x] Web-safe image preview + upload (blob URLs / bytes, `kIsWeb` guards)
 - [ ] Manual QA on Android device
 
 ## Supabase / Ops
