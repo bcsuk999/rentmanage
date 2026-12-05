@@ -2056,7 +2056,7 @@ class _AddRoomPageState extends State<_AddRoomPage> {
           child: IconButton(
             tooltip: 'Back',
             icon: const Icon(Icons.arrow_back),
-            onPressed: _busy ? null : () => Navigator.of(context).pop(false),
+            onPressed: _busy ? null : () => Navigator.of(context).pop(),
           ),
         ),
         centerTitle: true,

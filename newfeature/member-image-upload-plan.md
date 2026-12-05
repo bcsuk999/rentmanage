@@ -177,6 +177,15 @@ Return updated member payload including:
      - **Save & Upload**
      - **Save, Upload Later** (creates member with pending KYC)
 
+## Upload flow (current, staged)
+1. User picks images in the add-member form (Aadhaar front/back required, avatar optional).
+2. User taps **Upload** on any tile, or **Upload all images**.
+3. Flutter compresses locally; Node re-encodes with `sharp` and uploads to the private bucket under `staging/{ownerId}/{folder}/{uuid}.webp`.
+4. The server stores a `StagedImage` record (id + metadata, 2h TTL) and returns the upload id + signed preview.
+5. On **Add member**, the client sends `stagedImages: { avatar|aadhaar_front|aadhaar_back: <uploadId> }` together with the member details.
+6. `createMember` moves each staged object into `members/{ownerId}/{memberId}/{folder}/{uuid}.webp`, deletes the staging record, and sets the member image metadata.
+7. Member is created with `kycStatus` recomputed from the images that were linked.
+
 ## Upload later flow
 - Member is created successfully without blocking rent setup.
 - Member detail shows:
@@ -280,6 +289,7 @@ Return updated member payload including:
 
 ## Backend (Node/Express/Mongo)
 - [x] `Member` schema updated for avatar/Aadhaar/KYC
+- [x] `StagedImage` schema added for pre-member uploads (TTL 2h)
 - [x] Storage service added (`sharp` + Supabase upload/signed URL/delete)
 - [x] Image upload route added
 - [x] Avatar delete route added
@@ -287,6 +297,7 @@ Return updated member payload including:
 - [x] Basic server-side validation for file type/size/image decoding
 - [x] Replace-image cleanup (delete old object) implemented
 - [x] Automated tests for image/KYC logic added (`test/storage.test.js`)
+- [x] Staged upload -> member create link flow added
 - [ ] Rate limiting added
 - [ ] Route-level image endpoint tests
 
@@ -298,6 +309,9 @@ Return updated member payload including:
 - [x] Local compression before upload
 - [x] Upload progress + retry UX
 - [x] Web-safe image preview + upload (blob URLs / bytes, `kIsWeb` guards)
+- [x] Individual per-image upload buttons + single `Upload all images` button on add form
+- [x] Staged uploads linked to the new member in the create request
+- [x] Errors surfaced via toast (no inline error banner)
 - [ ] Manual QA on Android device
 
 ## Supabase / Ops

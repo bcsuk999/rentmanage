@@ -715,6 +715,36 @@ class ApiClient {
     return (jsonDecode(res.body) as Map).cast<String, dynamic>();
   }
 
+  /// Upload an image before the member exists. The returned `upload.id` is
+  /// passed to [addMember] as `stagedImages` and linked server-side.
+  Future<Map<String, dynamic>> uploadStagedMemberImage({
+    required String kind,
+    required Uint8List bytes,
+    String filename = 'image.webp',
+  }) async {
+    final uri = Uri.parse('$baseUrl/api/members/images/staged/$kind');
+    final req = http.MultipartRequest('POST', uri);
+    if (token != null) req.headers['Authorization'] = 'Bearer $token';
+    req.files.add(
+      http.MultipartFile.fromBytes('image', bytes, filename: filename),
+    );
+    final streamed = await req.send().timeout(_requestTimeout);
+    final res = await http.Response.fromStream(streamed);
+    if (res.statusCode != 201) _throw(res);
+    return (jsonDecode(res.body) as Map).cast<String, dynamic>();
+  }
+
+  /// Best-effort cleanup for a staged image the user removed or replaced.
+  Future<void> deleteStagedMemberImage(String uploadId) async {
+    final res = await _send(
+      () => http.delete(
+        Uri.parse('$baseUrl/api/members/images/staged/$uploadId'),
+        headers: _headers,
+      ),
+    );
+    if (res.statusCode != 200) _throw(res);
+  }
+
   /// Vacate a member on [vacatingDate] (YYYY-MM-DD), keeping their history.
   Future<Map<String, dynamic>> vacateMember(
     String memberId, {

@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 
 import 'api.dart';
@@ -9,6 +12,7 @@ import 'member_image_view.dart';
 import 'motion.dart';
 import 'status_colors.dart';
 import 'success_page.dart';
+import 'widgets.dart';
 
 String _dateInput(DateTime d) =>
     '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
@@ -89,6 +93,7 @@ class RoomMemberFormData {
 }
 
 class _MemberFormPageState extends State<MemberFormPage> {
+  final _formKey = GlobalKey<FormState>();
   final _name = TextEditingController();
   final _mobile = TextEditingController();
   final _parentName = TextEditingController();
@@ -97,15 +102,19 @@ class _MemberFormPageState extends State<MemberFormPage> {
   final _aadhaar = TextEditingController();
   late DateTime _start;
   bool _busy = false;
-  String? _error;
+  bool _attempted = false;
   String _busyLabel = '';
 
-  /// Images selected in the add-member flow. They are uploaded after the member
-  /// is created, so a failed upload never loses the member's rent details.
+  /// Images selected in the add-member flow.
   XFile? _avatarPick;
   XFile? _frontPick;
   XFile? _backPick;
-  bool _uploadLater = false;
+
+  /// Staged upload ids keyed by image slot. Images are uploaded before the
+  /// member exists, then the ids are linked to the new member in one request.
+  final Map<MemberImageKind, String> _staged = {};
+  final Set<MemberImageKind> _uploading = {};
+  bool _uploadingAll = false;
 
   /// Snapshot shown on the confirmation screen after a successful save.
   _SavedMember? _saved;
@@ -127,6 +136,11 @@ class _MemberFormPageState extends State<MemberFormPage> {
 
   @override
   void dispose() {
+    // Best-effort cleanup for staged images the user abandons. The backend
+    // also expires unlinked uploads, so a failed delete here is harmless.
+    for (final id in _staged.values) {
+      unawaited(widget.api.deleteStagedMemberImage(id).catchError((_) {}));
+    }
     _name.dispose();
     _mobile.dispose();
     _parentName.dispose();
@@ -146,6 +160,69 @@ class _MemberFormPageState extends State<MemberFormPage> {
     if (picked != null) setState(() => _start = picked);
   }
 
+  /// New members must provide an Aadhaar number; edits stay optional so older
+  /// members without one can still have their other details updated.
+  bool get _aadhaarRequired => !widget.isEdit;
+
+  AutovalidateMode get _autoValidate => _attempted
+      ? AutovalidateMode.onUserInteraction
+      : AutovalidateMode.disabled;
+
+  String? _validateName(String? value) {
+    final name = (value ?? '').trim();
+    if (name.isEmpty) return "Enter the member's full name";
+    if (name.length > 120) return 'Name must be 120 characters or fewer';
+    return null;
+  }
+
+  String? _validateMobile(String? value) {
+    final mobile = (value ?? '').trim();
+    if (mobile.isEmpty) return 'Enter the mobile number';
+    if (!RegExp(r'^\d{10}$').hasMatch(mobile)) {
+      return 'Mobile number must be 10 digits';
+    }
+    return null;
+  }
+
+  String? _validateParentName(String? value) {
+    final name = (value ?? '').trim();
+    if (name.length > 120) return 'Parent name must be 120 characters or fewer';
+    return null;
+  }
+
+  String? _validateParentMobile(String? value) {
+    final mobile = (value ?? '').trim();
+    if (mobile.isEmpty) return null;
+    if (!RegExp(r'^\d{10}$').hasMatch(mobile)) {
+      return 'Parent mobile must be 10 digits';
+    }
+    return null;
+  }
+
+  String? _validateRent(String? value) {
+    final rent = (value ?? '').trim().replaceAll(',', '');
+    if (rent.isEmpty) return 'Enter the monthly rent';
+    if (!RegExp(r'^\d+(\.\d{1,2})?$').hasMatch(rent)) {
+      return 'Enter a valid amount (up to 2 decimals)';
+    }
+    final amount = double.tryParse(rent);
+    if (amount == null) return 'Enter a valid amount';
+    if (amount < 1) return 'Rent must be at least ₹1';
+    if (amount > 10000000) return 'Rent looks too large';
+    return null;
+  }
+
+  String? _validateAadhaar(String? value) {
+    final aadhaar = (value ?? '').trim();
+    if (aadhaar.isEmpty) {
+      return _aadhaarRequired ? 'Enter the Aadhaar number' : null;
+    }
+    if (!RegExp(r'^\d{12}$').hasMatch(aadhaar)) {
+      return 'Aadhaar number must be 12 digits';
+    }
+    return null;
+  }
+
   /// Open the Khata-book style address book and fill name + mobile from the
   /// contact the landlord taps. Only offered while adding a new member.
   Future<void> _pickFromContacts() async {
@@ -156,135 +233,210 @@ class _MemberFormPageState extends State<MemberFormPage> {
     setState(() {
       _name.text = choice.name;
       _mobile.text = choice.phone;
-      _error = null;
     });
   }
 
+  XFile? _pickFor(MemberImageKind kind) {
+    if (kind == MemberImageKind.avatar) return _avatarPick;
+    if (kind == MemberImageKind.aadhaarFront) return _frontPick;
+    return _backPick;
+  }
+
+  void _setPick(MemberImageKind kind, XFile? file) {
+    if (kind == MemberImageKind.avatar) {
+      _avatarPick = file;
+    } else if (kind == MemberImageKind.aadhaarFront) {
+      _frontPick = file;
+    } else {
+      _backPick = file;
+    }
+  }
+
+  bool _isStaged(MemberImageKind kind) => _staged.containsKey(kind);
+
+  bool _isUploading(MemberImageKind kind) => _uploading.contains(kind);
+
+  /// Drop a staged upload that no longer belongs to a picked image.
+  void _dropStaged(MemberImageKind kind) {
+    final id = _staged.remove(kind);
+    if (id == null) return;
+    unawaited(widget.api.deleteStagedMemberImage(id).catchError((_) {}));
+  }
+
   Future<void> _pickImage(MemberImageKind kind) async {
-    if (_busy) return;
+    if (_busy || _uploadingAll || _isUploading(kind)) return;
     try {
       final picked = await pickMemberImage(context, kind: kind);
       if (picked == null || !mounted) return;
       setState(() {
-        if (kind == MemberImageKind.avatar) {
-          _avatarPick = picked;
-        } else if (kind == MemberImageKind.aadhaarFront) {
-          _frontPick = picked;
-        } else {
-          _backPick = picked;
-        }
-        _error = null;
+        _setPick(kind, picked);
+        // Replacing an uploaded image makes the old staged copy useless.
+        _dropStaged(kind);
       });
     } catch (_) {
       if (mounted) {
-        setState(() {
-          _error =
-              'Could not open the image picker. Check camera and photo permissions.';
-        });
+        toastError(
+          context,
+          'Could not open the image picker. Check camera and photo permissions.',
+        );
       }
     }
   }
 
   void _clearPick(MemberImageKind kind) {
-    if (_busy) return;
+    if (_busy || _uploadingAll || _isUploading(kind)) return;
     setState(() {
-      if (kind == MemberImageKind.avatar) {
-        _avatarPick = null;
-      } else if (kind == MemberImageKind.aadhaarFront) {
-        _frontPick = null;
-      } else {
-        _backPick = null;
-      }
+      _setPick(kind, null);
+      _dropStaged(kind);
     });
   }
 
-  /// Upload whichever images were picked. Returns false when any failed after
-  /// the user chose not to retry; the member itself is already saved by then.
-  Future<bool> _uploadPickedImages(String memberId) async {
-    final jobs = <MemberImageKind, XFile?>{
-      MemberImageKind.avatar: _avatarPick,
-      MemberImageKind.aadhaarFront: _frontPick,
-      MemberImageKind.aadhaarBack: _backPick,
-    };
-    final failures = <String>[];
-    for (final entry in jobs.entries) {
-      final file = entry.value;
-      if (file == null) continue;
-      if (mounted) {
-        setState(() {
-          _busyLabel = 'Uploading ${entry.key.label.toLowerCase()}…';
-        });
+  /// Upload one picked image to staging. Returns null on success, or a short
+  /// error message the caller can show in a single toast.
+  Future<String?> _uploadKind(
+    MemberImageKind kind, {
+    bool quiet = false,
+  }) async {
+    if (_isStaged(kind)) return null;
+    final file = _pickFor(kind);
+    if (file == null) {
+      if (mounted && !quiet) {
+        toastError(context, 'Choose ${kind.label.toLowerCase()} first.');
       }
-      try {
-        final bytes = await prepareMemberImage(file, entry.key);
-        await widget.api.uploadMemberImage(
-          memberId: memberId,
-          kind: entry.key.apiValue,
-          bytes: bytes,
-          filename: '${entry.key.apiValue}.webp',
-        );
-      } on ApiException catch (e) {
-        failures.add('${entry.key.label}: ${e.message}');
-      } catch (_) {
-        failures.add('${entry.key.label}: upload failed');
-      }
+      return 'No image selected.';
     }
-    if (failures.isEmpty) return true;
-    if (!mounted) return false;
+    if (_isUploading(kind)) return 'Upload already in progress.';
 
-    final retry = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Some images could not be uploaded'),
-        content: Text(
-          '${failures.join('\n')}\n\nThe member was saved. Retry now, or upload the missing images from the member profile later.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Upload later'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Retry'),
-          ),
-        ],
-      ),
-    );
-    if (retry == true && mounted) return _uploadPickedImages(memberId);
+    setState(() => _uploading.add(kind));
+    try {
+      final bytes = await prepareMemberImage(file, kind);
+      final response = await widget.api.uploadStagedMemberImage(
+        kind: kind.apiValue,
+        bytes: bytes,
+        filename: '${kind.apiValue}.webp',
+      );
+      final upload = response['upload'];
+      final id = upload is Map ? '${upload['id'] ?? ''}' : '';
+      if (id.isEmpty) {
+        throw ApiException('The server did not return an upload id.');
+      }
+      if (!mounted) return null;
+      setState(() => _staged[kind] = id);
+      if (!quiet) toastOk(context, '${kind.label} uploaded.');
+      return null;
+    } on ApiException catch (e) {
+      if (mounted && !quiet) toastError(context, '${kind.label}: ${e.message}');
+      return e.message;
+    } catch (_) {
+      const message = 'Check your connection and try again.';
+      if (mounted && !quiet) {
+        toastError(context, '${kind.label} could not be uploaded. $message');
+      }
+      return message;
+    } finally {
+      if (mounted) setState(() => _uploading.remove(kind));
+    }
+  }
+
+  /// Upload every picked image that has not been staged yet.
+  Future<bool> _uploadAll({bool quiet = false}) async {
+    if (_uploadingAll) return false;
+    final pending = MemberImageKind.values
+        .where((kind) => _pickFor(kind) != null && !_isStaged(kind))
+        .toList();
+    if (pending.isEmpty) {
+      final missing = MemberImageKind.values
+          .where((kind) => _pickFor(kind) == null)
+          .toList();
+      if (mounted && !quiet) {
+        toastError(
+          context,
+          missing.isEmpty
+              ? 'All selected images are already uploaded.'
+              : 'Choose ${missing.map((kind) => kind.label.toLowerCase()).join(' and ')} first.',
+        );
+      }
+      return false;
+    }
+
+    setState(() => _uploadingAll = true);
+    final failures = <String>[];
+    for (final kind in pending) {
+      final error = await _uploadKind(kind, quiet: true);
+      if (error != null) failures.add('${kind.label}: $error');
+    }
+    if (!mounted) return failures.isEmpty;
+    setState(() => _uploadingAll = false);
+
+    if (failures.isEmpty) {
+      if (!quiet) {
+        toastOk(
+          context,
+          'All images uploaded. They will be linked when you add the member.',
+        );
+      }
+      return true;
+    }
+    if (!quiet) toastError(context, failures.join('\n'));
     return false;
   }
 
   Future<void> _submit() async {
     if (_busy) return;
-    if (!widget.isEdit &&
-        !_uploadLater &&
-        (_frontPick == null || _backPick == null)) {
-      setState(() {
-        _error = _frontPick == null && _backPick == null
-            ? 'Add Aadhaar front and back, or switch on "Save now, upload Aadhaar later".'
-            : (_frontPick == null
-                  ? 'Add the Aadhaar front photo, or switch on "Save now, upload Aadhaar later".'
-                  : 'Add the Aadhaar back photo, or switch on "Save now, upload Aadhaar later".');
-      });
+    FocusScope.of(context).unfocus();
+
+    setState(() => _attempted = true);
+    final detailsValid = _formKey.currentState?.validate() ?? false;
+    if (!detailsValid) {
+      toastError(context, 'Please fix the highlighted fields and try again.');
       return;
     }
+    if (!widget.isEdit && (_frontPick == null || _backPick == null)) {
+      toastError(
+        context,
+        'Add both sides of the Aadhaar card before creating the member.',
+      );
+      return;
+    }
+
     setState(() {
       _busy = true;
-      _error = null;
       _busyLabel = widget.isEdit ? 'Saving changes…' : 'Saving member…';
     });
-    final payload = {
-      'name': _name.text.trim(),
-      'mobile': _mobile.text.trim(),
-      'parentName': _parentName.text.trim(),
-      'parentMobile': _parentMobile.text.trim(),
-      'monthlyRent': _rent.text.trim(),
-      'rentStartDate': _dateInput(_start),
-      if (_aadhaar.text.trim().isNotEmpty)
-        'aadhaarNumber': _aadhaar.text.trim(),
-    };
     try {
+      // Upload any picked image the user did not upload manually, so the new
+      // member is linked to every selected document in the same request.
+      if (!widget.isEdit) {
+        final pending = MemberImageKind.values
+            .where((kind) => _pickFor(kind) != null && !_isStaged(kind))
+            .toList();
+        if (pending.isNotEmpty) {
+          if (mounted) setState(() => _busyLabel = 'Uploading images…');
+          final uploaded = await _uploadAll(quiet: true);
+          if (!uploaded) {
+            throw ApiException(
+              'Some images could not be uploaded. Nothing was saved; please retry.',
+            );
+          }
+        }
+      }
+
+      final stagedImages = <String, String>{
+        for (final entry in _staged.entries) entry.key.apiValue: entry.value,
+      };
+      final payload = {
+        'name': _name.text.trim(),
+        'mobile': _mobile.text.trim(),
+        'parentName': _parentName.text.trim(),
+        'parentMobile': _parentMobile.text.trim(),
+        'monthlyRent': _rent.text.trim(),
+        'rentStartDate': _dateInput(_start),
+        if (_aadhaar.text.trim().isNotEmpty)
+          'aadhaarNumber': _aadhaar.text.trim(),
+        if (!widget.isEdit && stagedImages.isNotEmpty)
+          'stagedImages': stagedImages,
+      };
+
       final response = widget.isEdit
           ? await widget.api.updateMember(widget.member!.id, payload)
           : await widget.api.addMember(widget.roomId, payload);
@@ -295,13 +447,13 @@ class _MemberFormPageState extends State<MemberFormPage> {
           'Member was saved but the server did not return its id.',
         );
       }
-      final uploadsOk = widget.isEdit
-          ? true
-          : await _uploadPickedImages(memberId);
       if (!mounted) return;
       final docsPending =
           !widget.isEdit &&
-          (!uploadsOk || _frontPick == null || _backPick == null);
+          !(_isStaged(MemberImageKind.aadhaarFront) &&
+              _isStaged(MemberImageKind.aadhaarBack));
+      // The server consumed the staged uploads; they no longer need cleanup.
+      _staged.clear();
       setState(() {
         _saved = _SavedMember(
           memberId: memberId,
@@ -315,9 +467,14 @@ class _MemberFormPageState extends State<MemberFormPage> {
         );
       });
     } on ApiException catch (e) {
-      setState(() => _error = e.message);
+      if (mounted) toastError(context, e.message);
     } catch (_) {
-      setState(() => _error = 'Could not reach the server.');
+      if (mounted) {
+        toastError(
+          context,
+          'Could not reach the server. Check your connection and try again.',
+        );
+      }
     } finally {
       if (mounted) {
         setState(() {
@@ -328,10 +485,13 @@ class _MemberFormPageState extends State<MemberFormPage> {
     }
   }
 
-  /// Aadhaar + avatar pickers for the add-member flow. Aadhaar images are
-  /// requested here, but "upload later" keeps onboarding unblocked.
+  /// Aadhaar + avatar pickers for the add-member flow. Both Aadhaar sides are
+  /// required; the profile photo stays optional. Images are uploaded to storage
+  /// first and then linked to the new member on save, so the create request and
+  /// its documents always arrive together.
   Widget _documentsSection() {
     final theme = Theme.of(context);
+    final hasBoth = _frontPick != null && _backPick != null;
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
       decoration: BoxDecoration(
@@ -342,49 +502,17 @@ class _MemberFormPageState extends State<MemberFormPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'Documents',
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: _frontPick != null && _backPick != null
-                      ? AppColors.successSoft
-                      : AppColors.warningSoft,
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Text(
-                  _frontPick != null && _backPick != null
-                      ? 'Ready'
-                      : 'Aadhaar required',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: _frontPick != null && _backPick != null
-                        ? AppColors.success
-                        : AppColors.warning,
-                    fontSize: 9.5,
-                    fontWeight: FontWeight.w700,
-                    height: 1.1,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
           Text(
-            'Add clear photos of both sides of the Aadhaar card. Images stay private and are optimized before upload.',
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: AppColors.secondaryText,
-              fontSize: 10,
-              height: 1.3,
+            'Aadhaar card',
+            style: theme.textTheme.titleSmall?.copyWith(
+              fontWeight: FontWeight.w800,
             ),
           ),
+          if (hasBoth)
+            Align(
+              alignment: Alignment.topRight,
+              child: _uploadAllButton(),
+            ),
           const SizedBox(height: 12),
           Row(
             children: [
@@ -393,33 +521,74 @@ class _MemberFormPageState extends State<MemberFormPage> {
               _aadhaarTile(MemberImageKind.aadhaarBack, _backPick),
             ],
           ),
+          TextFormField(
+            controller: _aadhaar,
+            decoration: const InputDecoration(labelText: 'Enter aadhaar number'),
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            maxLength: 12,
+            textInputAction: TextInputAction.next,
+            autovalidateMode: _autoValidate,
+            validator: _validateAadhaar,
+          ),
           const SizedBox(height: 12),
           _avatarTile(),
           const SizedBox(height: 2),
-          // The card above paints a background, which hides a ListTile's ink.
-          // Give the switch its own transparent Material to paint on.
-          Material(
-            type: MaterialType.transparency,
-            child: SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              dense: true,
-              value: _uploadLater,
-              onChanged: _busy
-                  ? null
-                  : (value) {
-                      setState(() {
-                        _uploadLater = value;
-                        if (value) _error = null;
-                      });
-                    },
-              title: const Text('Save now, upload Aadhaar later'),
-              subtitle: const Text(
-                'Adds the member with a pending KYC reminder. You can upload from the profile anytime.',
-              ),
+        ],
+      ),
+    );
+  }
+
+  /// Single upload button that sends every picked-but-not-yet-uploaded image.
+  Widget _uploadAllButton() {
+    return OutlinedButton.icon(
+      onPressed: _busy || _uploadingAll ? null : () => _uploadAll(),
+      icon: _uploadingAll
+          ? const SizedBox(
+              height: 16,
+              width: 16,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : const Icon(Icons.cloud_upload_outlined, size: 18),
+      label: Text(_uploadingAll ? 'Uploading…' : 'Upload all images'),
+    );
+  }
+
+  /// Per-image upload control: button when an image is picked, spinner while it
+  /// is uploading, and a "Uploaded" marker once it is staged for the new member.
+  Widget _uploadStatus(MemberImageKind kind) {
+    final theme = Theme.of(context);
+    if (_isUploading(kind)) {
+      return const SizedBox(
+        height: 20,
+        width: 20,
+        child: CircularProgressIndicator(strokeWidth: 2),
+      );
+    }
+    if (_isStaged(kind)) {
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.cloud_done_outlined, size: 14, color: AppColors.success),
+          const SizedBox(width: 3),
+          Text(
+            'Uploaded',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: AppColors.success,
+              fontSize: 10,
+              fontWeight: FontWeight.w700,
             ),
           ),
         ],
+      );
+    }
+    return TextButton(
+      onPressed: _busy ? null : () => _uploadKind(kind),
+      style: TextButton.styleFrom(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+        minimumSize: const Size(60, 32),
       ),
+      child: const Text('Upload'),
     );
   }
 
@@ -452,7 +621,7 @@ class _MemberFormPageState extends State<MemberFormPage> {
                     fit: StackFit.expand,
                     children: [
                       if (has)
-                        memberImageWidget(pick.path)
+                        memberImageWidget(pick.path, fit: BoxFit.contain)
                       else
                         Container(
                           color: AppColors.neutralChip,
@@ -466,7 +635,7 @@ class _MemberFormPageState extends State<MemberFormPage> {
                               ),
                               const SizedBox(height: 4),
                               Text(
-                                'Required',
+                                'Add photo',
                                 style: theme.textTheme.bodySmall?.copyWith(
                                   color: AppColors.secondaryText,
                                   fontSize: 9.5,
@@ -513,11 +682,6 @@ class _MemberFormPageState extends State<MemberFormPage> {
                           ),
                         ),
                       ),
-                      Icon(
-                        has ? Icons.edit_outlined : Icons.add,
-                        size: 15,
-                        color: AppColors.secondaryText,
-                      ),
                     ],
                   ),
                 ),
@@ -532,55 +696,70 @@ class _MemberFormPageState extends State<MemberFormPage> {
   Widget _avatarTile() {
     final theme = Theme.of(context);
     final has = _avatarPick != null;
-    return Row(
+    final avatarKind = MemberImageKind.avatar;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        CircleAvatar(
-          radius: 24,
-          backgroundColor: AppColors.skySoft,
-          backgroundImage: has ? memberImageProvider(_avatarPick!.path) : null,
-          child: has
-              ? null
-              : const Icon(
-                  Icons.person_outline,
-                  color: AppColors.sky,
-                  size: 22,
-                ),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                'Profile photo',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                ),
+        Row(
+          children: [
+            CircleAvatar(
+              radius: 24,
+              backgroundColor: AppColors.skySoft,
+              backgroundImage: has
+                  ? memberImageProvider(_avatarPick!.path)
+                  : null,
+              child: has
+                  ? null
+                  : const Icon(
+                      Icons.person_outline,
+                      color: AppColors.sky,
+                      size: 22,
+                    ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'Profile photo',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  Text(
+                    'Optional · add, change or remove anytime',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: AppColors.secondaryText,
+                      fontSize: 9.5,
+                      height: 1.2,
+                    ),
+                  ),
+                ],
               ),
-              Text(
-                'Optional · add, change or remove anytime',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: AppColors.secondaryText,
-                  fontSize: 9.5,
-                  height: 1.2,
-                ),
+            ),
+            if (has)
+              IconButton(
+                tooltip: 'Remove photo',
+                visualDensity: VisualDensity.compact,
+                onPressed: _busy ? null : () => _clearPick(avatarKind),
+                icon: const Icon(Icons.close, size: 18),
               ),
-            ],
-          ),
+            TextButton(
+              onPressed: _busy ? null : () => _pickImage(avatarKind),
+              child: Text(has ? 'Change' : 'Add'),
+            ),
+          ],
         ),
-        if (has)
-          IconButton(
-            tooltip: 'Remove photo',
-            visualDensity: VisualDensity.compact,
-            onPressed: _busy ? null : () => _clearPick(MemberImageKind.avatar),
-            icon: const Icon(Icons.close, size: 18),
+        if (has) ...[
+          const SizedBox(height: 8),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: SizedBox(width: 180, child: _uploadStatus(avatarKind)),
           ),
-        TextButton(
-          onPressed: _busy ? null : () => _pickImage(MemberImageKind.avatar),
-          child: Text(has ? 'Change' : 'Add'),
-        ),
+        ],
       ],
     );
   }
@@ -671,117 +850,124 @@ class _MemberFormPageState extends State<MemberFormPage> {
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (_error != null) ...[
-              ShakeOnError(
-                trigger: _error,
-                child: Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: Theme.of(context).colorScheme.errorContainer,
+        child: Form(
+          key: _formKey,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TextFormField(
+                controller: _name,
+                decoration: const InputDecoration(labelText: 'Member name'),
+                textCapitalization: TextCapitalization.words,
+                textInputAction: TextInputAction.next,
+                autovalidateMode: _autoValidate,
+                validator: _validateName,
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _mobile,
+                decoration: InputDecoration(
+                  labelText: 'Enter mobile',
+                  prefixIcon: const Padding(
+                    padding: EdgeInsets.only(left: 12, right: 10),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [_IndiaFlag(), SizedBox(width: 6), Text('+91')],
+                    ),
+                  ),
+                  prefixIconConstraints: const BoxConstraints(
+                    minWidth: 0,
+                    minHeight: 0,
+                  ),
+                  suffixIcon: widget.isEdit
+                      ? null
+                      : IconButton(
+                          tooltip: 'Choose from contacts',
+                          icon: const Icon(Icons.contacts_outlined),
+                          onPressed: _busy ? null : _pickFromContacts,
+                        ),
+                ),
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                maxLength: 10,
+                textInputAction: TextInputAction.next,
+                autovalidateMode: _autoValidate,
+                validator: _validateMobile,
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _parentName,
+                decoration: const InputDecoration(labelText: 'Parent name'),
+                textCapitalization: TextCapitalization.words,
+                textInputAction: TextInputAction.next,
+                autovalidateMode: _autoValidate,
+                validator: _validateParentName,
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _parentMobile,
+                decoration: const InputDecoration(labelText: 'Parent mobile'),
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                maxLength: 10,
+                textInputAction: TextInputAction.next,
+                autovalidateMode: _autoValidate,
+                validator: _validateParentMobile,
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _rent,
+                decoration: const InputDecoration(
+                  labelText: 'Enter monthly rent (₹)',
+                ),
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                inputFormatters: [
+                  FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+                ],
+                textInputAction: TextInputAction.next,
+                autovalidateMode: _autoValidate,
+                validator: _validateRent,
+              ),
+              if (!widget.isEdit) ...[
+                const SizedBox(height: 8),
+                _documentsSection(),
+              ],
+              const SizedBox(height: 12),
+              PressScale(
+                child: ListTile(
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 2,
+                  ),
+                  shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(8),
+                    side: const BorderSide(color: AppColors.border),
                   ),
-                  child: Text(_error!),
+                  title: const Text('Rent start date'),
+                  subtitle: Text(_dateInput(_start)),
+                  trailing: const Icon(Icons.calendar_month_outlined),
+                  onTap: _pickDate,
                 ),
               ),
-              const SizedBox(height: 12),
-            ],
-            if (!widget.isEdit) ...[
-              OutlinedButton.icon(
-                onPressed: _pickFromContacts,
-                icon: const Icon(Icons.contacts_outlined),
-                label: const Text('Choose from contacts'),
-              ),
-              const SizedBox(height: 12),
-            ],
-            TextField(
-              controller: _name,
-              decoration: const InputDecoration(labelText: 'Name *'),
-              textInputAction: TextInputAction.next,
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _mobile,
-              decoration: const InputDecoration(
-                labelText: 'Mobile (10 digits) *',
-                prefixIcon: Padding(
-                  padding: EdgeInsets.only(left: 12, right: 10),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [_IndiaFlag(), SizedBox(width: 6), Text('+91')],
+              if (widget.isEdit) ...[
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _aadhaar,
+                  decoration: const InputDecoration(
+                    labelText: 'Enter aadhaar number',
                   ),
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  maxLength: 12,
+                  textInputAction: TextInputAction.next,
+                  autovalidateMode: _autoValidate,
+                  validator: _validateAadhaar,
                 ),
-                prefixIconConstraints: BoxConstraints(
-                  minWidth: 0,
-                  minHeight: 0,
-                ),
-              ),
-              keyboardType: TextInputType.number,
-              maxLength: 10,
-              textInputAction: TextInputAction.next,
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _parentName,
-              decoration: const InputDecoration(
-                labelText: "Parent / guardian name (optional)",
-              ),
-              textInputAction: TextInputAction.next,
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _parentMobile,
-              decoration: const InputDecoration(
-                labelText: "Parent / guardian mobile (optional)",
-              ),
-              keyboardType: TextInputType.number,
-              maxLength: 10,
-              textInputAction: TextInputAction.next,
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _rent,
-              decoration: const InputDecoration(
-                labelText: 'Monthly rent (₹) *',
-              ),
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
-              textInputAction: TextInputAction.next,
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _aadhaar,
-              decoration: const InputDecoration(
-                labelText: 'Aadhaar (optional, 12 digits)',
-              ),
-              keyboardType: TextInputType.number,
-              maxLength: 12,
-            ),
-            if (!widget.isEdit) ...[
-              const SizedBox(height: 8),
-              _documentsSection(),
+              ],
             ],
-            const SizedBox(height: 12),
-            PressScale(
-              child: ListTile(
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 2,
-                ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
-                  side: const BorderSide(color: AppColors.border),
-                ),
-                title: const Text('Rent start date'),
-                subtitle: Text(_dateInput(_start)),
-                trailing: const Icon(Icons.calendar_month_outlined),
-                onTap: _pickDate,
-              ),
-            ),
-          ],
+          ),
         ),
       ),
       bottomNavigationBar: Container(

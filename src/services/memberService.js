@@ -4,6 +4,7 @@ const Member = require('../models/Member');
 const Room = require('../models/Room');
 const RentPeriod = require('../models/RentPeriod');
 const Payment = require('../models/Payment');
+const StagedImage = require('../models/StagedImage');
 const rentService = require('./rentService');
 const storageService = require('./storageService');
 const { toObjectId } = require('./roomService');
@@ -55,6 +56,80 @@ async function assertRoomHasSpace(room, field = 'roomId') {
   }
 }
 
+/** Stage an image before the member exists; returns an upload id to link later. */
+async function stageMemberImage(kind, file, ownerId) {
+  const owner = requireOwnerId(ownerId);
+  storageService.kindConfig(kind);
+  const uploaded = await storageService.uploadStagedImage({ ownerId: owner.toString(), kind, file });
+  const staged = await StagedImage.create({ ownerId: owner, kind, ...uploaded });
+  return {
+    id: staged._id.toString(),
+    kind,
+    ...uploaded,
+    previewUrl: await storageService.signedUrl(uploaded.path),
+  };
+}
+
+/** Drop a staged upload the user removed or replaced before saving. */
+async function discardStagedImage(id, ownerId) {
+  const staged = await StagedImage.findOne({
+    _id: toObjectId(id, 'uploadId'),
+    ownerId: requireOwnerId(ownerId),
+  });
+  if (!staged) return;
+  await staged.deleteOne();
+  await storageService.removeObject(staged.path);
+}
+
+async function resolveStagedImages(stagedImages, ownerId) {
+  if (!stagedImages || typeof stagedImages !== 'object') return [];
+  const resolved = [];
+  for (const [rawKind, uploadId] of Object.entries(stagedImages)) {
+    if (!uploadId) continue;
+    // Clients send the public API kind (`aadhaar-front`); storage uses the
+    // canonical underscore form.
+    const kind = String(rawKind).replace(/-/g, '_');
+    const cfg = storageService.kindConfig(kind);
+    const staged = await StagedImage.findOne({
+      _id: toObjectId(uploadId, 'uploadId'),
+      ownerId,
+      kind,
+    });
+    if (!staged) {
+      throw new ValidationError([
+        {
+          field: 'images',
+          message: 'One of the uploaded images has expired. Please upload it again.',
+        },
+      ]);
+    }
+    resolved.push({ kind, cfg, staged });
+  }
+  return resolved;
+}
+
+async function attachStagedImages(member, resolved) {
+  for (const { kind, cfg, staged } of resolved) {
+    const target = storageService.memberObjectPath({
+      ownerId: member.ownerId.toString(),
+      memberId: member._id.toString(),
+      kind,
+    });
+    const moved = await storageService.moveObject(staged.path, target);
+    member[cfg.field] = {
+      bucket: staged.bucket,
+      path: moved ? target : staged.path,
+      mimeType: staged.mimeType,
+      sizeBytes: staged.sizeBytes,
+      width: staged.width,
+      height: staged.height,
+      uploadedAt: new Date(),
+    };
+    await staged.deleteOne();
+  }
+  member.kycStatus = storageService.computeKycStatus(member);
+}
+
 /** Add a member to a room and open their first rental cycle. */
 async function createMember(body, ownerId) {
   const room = await assertRoom(body.roomId, ownerId);
@@ -70,6 +145,9 @@ async function createMember(body, ownerId) {
       { field: 'rentStartDate', message: 'Rent start date cannot be in the future' },
     ]);
   }
+  // Resolve staged images before creating anything, so an expired upload can
+  // never leave a member without the documents the user chose.
+  const staged = await resolveStagedImages(body.stagedImages, room.ownerId);
   const data = collect((ok) => ({
     ownerId: room.ownerId,
     roomId: room._id,
@@ -89,6 +167,10 @@ async function createMember(body, ownerId) {
 
   const member = await Member.create(data);
   await rentService.ensurePeriodsForMember(member.toObject());
+  if (staged.length) {
+    await attachStagedImages(member, staged);
+    await member.save();
+  }
   if (room.status === 'Empty') {
     room.status = 'Occupied';
     await room.save();
@@ -479,10 +561,12 @@ async function memberDetail(id, ownerId) {
 module.exports = {
   assertRoomHasSpace,
   createMember,
+  discardStagedImage,
   memberDetail,
   removeMemberImage,
   searchMembers,
   setMemberImage,
+  stageMemberImage,
   updateMember,
   vacateMember,
   vacatedMembers,

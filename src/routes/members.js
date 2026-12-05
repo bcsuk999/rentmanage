@@ -116,6 +116,34 @@ router.post(
   })
 );
 
+/** Upload an image before the member exists. The returned id is linked on create. */
+router.post(
+  '/images/staged/:kind',
+  uploadImage('image'),
+  wrap(async (req, res) => {
+    try {
+      const kind = String(req.params.kind || '').replace(/-/g, '_');
+      const upload = await memberService.stageMemberImage(kind, req.file, req.user._id);
+      return res.status(201).json({ upload, message: 'Image uploaded.' });
+    } catch (err) {
+      return sendApiError(res, err);
+    }
+  })
+);
+
+/** Remove a staged image the user picked but then removed before saving. */
+router.delete(
+  '/images/staged/:id',
+  wrap(async (req, res) => {
+    try {
+      await memberService.discardStagedImage(req.params.id, req.user._id);
+      return res.json({ message: 'Image removed.' });
+    } catch (err) {
+      return sendApiError(res, err);
+    }
+  })
+);
+
 router.post(
   '/:id/images/:kind',
   uploadImage('image'),

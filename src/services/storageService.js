@@ -139,11 +139,19 @@ function objectPath({ ownerId, memberId, kind }) {
   return `members/${ownerId}/${memberId}/${cfg.folder}/${id}.webp`;
 }
 
-async function uploadMemberImage({ ownerId, memberId, kind, file }) {
+function stagedObjectPath({ ownerId, kind }) {
+  const cfg = kindConfig(kind);
+  const id = crypto.randomUUID ? crypto.randomUUID() : crypto.randomBytes(16).toString('hex');
+  return `staging/${ownerId}/${cfg.folder}/${id}.webp`;
+}
+
+async function uploadOptimized({ ownerId, memberId, kind, file }) {
   const cfg = kindConfig(kind);
   assertImageFile(file, cfg);
   const optimized = await optimizeImage(file.buffer, cfg);
-  const path = objectPath({ ownerId, memberId, kind });
+  const path = memberId
+    ? objectPath({ ownerId, memberId, kind })
+    : stagedObjectPath({ ownerId, kind });
   const supabase = getClient();
 
   const { error } = await supabase.storage.from(BUCKET).upload(path, optimized.buffer, {
@@ -164,6 +172,27 @@ async function uploadMemberImage({ ownerId, memberId, kind, file }) {
     height: optimized.height,
     uploadedAt: new Date(),
   };
+}
+
+async function uploadMemberImage({ ownerId, memberId, kind, file }) {
+  return uploadOptimized({ ownerId, memberId, kind, file });
+}
+
+/** Upload an image before the member exists; the returned metadata is staged. */
+async function uploadStagedImage({ ownerId, kind, file }) {
+  return uploadOptimized({ ownerId, kind, file });
+}
+
+/** Move a staged object to its final member path. Returns false on failure. */
+async function moveObject(fromPath, toPath) {
+  if (!fromPath || !toPath || fromPath === toPath) return true;
+  const supabase = getClient();
+  const { error } = await supabase.storage.from(BUCKET).move(fromPath, toPath);
+  if (error) {
+    console.error('Supabase storage move failed:', fromPath, '->', toPath, error.message);
+    return false;
+  }
+  return true;
 }
 
 async function removeObject(path) {
@@ -218,8 +247,11 @@ module.exports = {
   computeKycStatus,
   hasAadhaarDocs,
   kindConfig,
+  memberObjectPath: objectPath,
+  moveObject,
   optimizeImage,
   removeObject,
   signedUrl,
   uploadMemberImage,
+  uploadStagedImage,
 };
