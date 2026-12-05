@@ -156,6 +156,9 @@ function memberRow(member, period, lapsed) {
     monthlyRent: member.monthlyRent || 0,
     rentStartDate: member.rentStartDate || null,
     joiningDate: member.joiningDate || null,
+    avatar: member.avatar?.path ? { path: member.avatar.path } : null,
+    kycStatus: member.kycStatus || 'pending_documents',
+    documentsComplete: Boolean(member.aadhaarFront?.path && member.aadhaarBack?.path),
     // A member with no cycle running today owes nothing right now, so the rent
     // figures stay at zero instead of pretending the monthly rent is unpaid.
     rent: period ? period.rentAmount : 0,
@@ -186,7 +189,7 @@ async function listRooms({ status = 'All', paymentState = 'All', ownerId = null 
   const [members, periods, lapsedPeriods] = await Promise.all([
     roomIds.length
       ? Member.find({ ownerId: owner, roomId: { $in: roomIds }, status: 'active' })
-        .select('roomId name mobile aadhaarNumber monthlyRent rentStartDate joiningDate')
+        .select('roomId name mobile aadhaarNumber monthlyRent rentStartDate joiningDate avatar aadhaarFront aadhaarBack kycStatus')
         .sort({ name: 1 })
         .lean()
       : [],
@@ -432,7 +435,7 @@ async function summary({ from = null, to = null, ownerId = null } = {}) {
 }
 
 const MEMBER_FIELDS =
-  'roomId name mobile aadhaarNumber monthlyRent rentStartDate joiningDate vacatingDate status';
+  'roomId name mobile aadhaarNumber monthlyRent rentStartDate joiningDate vacatingDate status avatar aadhaarFront aadhaarBack kycStatus';
 
 /**
  * Search rooms and members by one free-text term, with no period: every hit

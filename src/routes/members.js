@@ -1,12 +1,29 @@
 'use strict';
 
 const express = require('express');
+const multer = require('multer');
 const memberService = require('../services/memberService');
 const Room = require('../models/Room');
 const { sendApiError, wrap } = require('../utils/http');
 const { cycleEnd, parseDateInput } = require('../utils/dates');
 
 const router = express.Router();
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024, files: 1 },
+});
+
+function uploadImage(field = 'image') {
+  return (req, res, next) => {
+    upload.single(field)(req, res, (err) => {
+      if (!err) return next();
+      if (err.code === 'LIMIT_FILE_SIZE') {
+        return res.status(422).json({ error: 'Image must be 5 MB or smaller' });
+      }
+      return res.status(400).json({ error: err.message || 'Invalid image upload' });
+    });
+  };
+}
 
 /** Global member search. Query: ?search=&roomId=&status= (default active). */
 router.get(
@@ -93,6 +110,33 @@ router.post(
         outstanding: result.outstanding,
         message: `${result.member.name}: waived ${result.waivedAmount}. Still to collect: ${result.outstanding}.`,
       });
+    } catch (err) {
+      return sendApiError(res, err);
+    }
+  })
+);
+
+router.post(
+  '/:id/images/:kind',
+  uploadImage('image'),
+  wrap(async (req, res) => {
+    try {
+      const kind = String(req.params.kind || '').replace(/-/g, '_');
+      const member = await memberService.setMemberImage(req.params.id, kind, req.file, req.user._id);
+      return res.json({ member, message: 'Image uploaded.' });
+    } catch (err) {
+      return sendApiError(res, err);
+    }
+  })
+);
+
+router.delete(
+  '/:id/images/:kind',
+  wrap(async (req, res) => {
+    try {
+      const kind = String(req.params.kind || '').replace(/-/g, '_');
+      const member = await memberService.removeMemberImage(req.params.id, kind, req.user._id);
+      return res.json({ member, message: 'Image removed.' });
     } catch (err) {
       return sendApiError(res, err);
     }

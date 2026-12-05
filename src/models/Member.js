@@ -3,6 +3,20 @@
 const mongoose = require('mongoose');
 
 const MEMBER_STATUSES = ['active', 'inactive'];
+const KYC_STATUSES = ['pending_documents', 'complete', 'verified', 'rejected'];
+
+const imageSchema = new mongoose.Schema(
+  {
+    bucket: { type: String, trim: true },
+    path: { type: String, trim: true }, // Supabase Storage object path (source of truth)
+    mimeType: { type: String, trim: true },
+    sizeBytes: { type: Number, min: 0 },
+    width: { type: Number, min: 0 },
+    height: { type: Number, min: 0 },
+    uploadedAt: { type: Date },
+  },
+  { _id: false }
+);
 
 const memberSchema = new mongoose.Schema(
   {
@@ -40,6 +54,13 @@ const memberSchema = new mongoose.Schema(
     vacatingDate: { type: Date },
     status: { type: String, enum: MEMBER_STATUSES, default: 'active' },
     notes: { type: String, trim: true, maxlength: 1000 },
+    // Optional profile photo; can be added/removed anytime.
+    avatar: imageSchema,
+    // Aadhaar images are sensitive (private bucket). Both required for KYC-complete.
+    aadhaarFront: imageSchema,
+    aadhaarBack: imageSchema,
+    kycStatus: { type: String, enum: KYC_STATUSES, default: 'pending_documents' },
+    documentsNote: { type: String, trim: true, maxlength: 300 },
   },
   // createdAt/updatedAt come from `timestamps` below.
   { timestamps: true }
@@ -56,3 +77,4 @@ memberSchema.index({ ownerId: 1, aadhaarNumber: 1 });
 
 module.exports = mongoose.model('Member', memberSchema);
 module.exports.MEMBER_STATUSES = MEMBER_STATUSES;
+module.exports.KYC_STATUSES = KYC_STATUSES;

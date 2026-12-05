@@ -5,6 +5,7 @@ const Room = require('../models/Room');
 const RentPeriod = require('../models/RentPeriod');
 const Payment = require('../models/Payment');
 const rentService = require('./rentService');
+const storageService = require('./storageService');
 const { toObjectId } = require('./roomService');
 const { startOfDay, today } = require('../utils/dates');
 const { requireOwnerId } = require('../utils/owner');
@@ -89,7 +90,7 @@ async function createMember(body, ownerId) {
     room.status = 'Occupied';
     await room.save();
   }
-  return member;
+  return storageService.attachImageUrls(publicMember(member));
 }
 
 async function updateMember(id, body, ownerId) {
@@ -142,7 +143,7 @@ async function updateMember(id, body, ownerId) {
       await rentService.recalcPeriod(period._id);
     }
   }
-  return member;
+  return storageService.attachImageUrls(publicMember(member));
 }
 
 /**
@@ -336,11 +337,64 @@ async function searchMembers({ search = '', roomId = null, status = 'active', ow
   return Member.find(query).sort({ name: 1 }).limit(50).lean();
 }
 
+async function getOwnedMember(id, ownerId) {
+  const owner = requireOwnerId(ownerId);
+  const member = await Member.findOne({ _id: toObjectId(id, 'memberId'), ownerId: owner });
+  if (!member) throw new ValidationError([{ field: 'memberId', message: 'Member not found' }]);
+  return member;
+}
+
+function publicMember(member) {
+  const obj = typeof member.toObject === 'function' ? member.toObject() : member;
+  return {
+    ...obj,
+    documentsComplete: storageService.hasAadhaarDocs(obj),
+    kycStatus: storageService.computeKycStatus(obj),
+  };
+}
+
+async function setMemberImage(id, kind, file, ownerId) {
+  const member = await getOwnedMember(id, ownerId);
+  const cfg = storageService.kindConfig(kind);
+  const oldPath = member[cfg.field] && member[cfg.field].path;
+  const uploaded = await storageService.uploadMemberImage({
+    ownerId: member.ownerId.toString(),
+    memberId: member._id.toString(),
+    kind,
+    file,
+  });
+  member[cfg.field] = uploaded;
+  member.kycStatus = storageService.computeKycStatus(member);
+  await member.save();
+  if (oldPath && oldPath !== uploaded.path) {
+    await storageService.removeObject(oldPath);
+  }
+  return storageService.attachImageUrls(publicMember(member));
+}
+
+async function removeMemberImage(id, kind, ownerId) {
+  const member = await getOwnedMember(id, ownerId);
+  const cfg = storageService.kindConfig(kind);
+  if (kind === 'aadhaar_front' || kind === 'aadhaar_back') {
+    throw new ValidationError([
+      { field: 'image', message: 'Aadhaar image cannot be removed. Upload a replacement instead.' },
+    ]);
+  }
+  const oldPath = member[cfg.field] && member[cfg.field].path;
+  if (!oldPath) return storageService.attachImageUrls(publicMember(member));
+  member[cfg.field] = undefined;
+  member.kycStatus = storageService.computeKycStatus(member);
+  await member.save();
+  await storageService.removeObject(oldPath);
+  return storageService.attachImageUrls(publicMember(member));
+}
+
 /** Member Details page: personal info, current period, rent history, payment history. */
 async function memberDetail(id, ownerId) {
   const owner = requireOwnerId(ownerId);
-  const member = await Member.findOne({ _id: toObjectId(id, 'memberId'), ownerId: owner }).lean();
-  if (!member) throw new ValidationError([{ field: 'memberId', message: 'Member not found' }]);
+  const memberDoc = await Member.findOne({ _id: toObjectId(id, 'memberId'), ownerId: owner }).lean();
+  if (!memberDoc) throw new ValidationError([{ field: 'memberId', message: 'Member not found' }]);
+  const member = await storageService.attachImageUrls(publicMember(memberDoc));
   const room = await Room.findOne({ _id: member.roomId, ownerId: owner }).lean();
 
   const reference = today();
@@ -409,7 +463,9 @@ module.exports = {
   assertRoomHasSpace,
   createMember,
   memberDetail,
+  removeMemberImage,
   searchMembers,
+  setMemberImage,
   updateMember,
   vacateMember,
   vacatedMembers,

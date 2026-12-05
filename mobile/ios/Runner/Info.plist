@@ -28,6 +28,10 @@
 	<true/>
 	<key>NSContactsUsageDescription</key>
 	<string>Rent Manager reads contacts only when you choose a tenant from your address book, to fill in their name and mobile number.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Rent Manager uses the camera only when you take a photo of a member or their Aadhaar card.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Rent Manager reads only the photo you choose for a member or their Aadhaar card.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

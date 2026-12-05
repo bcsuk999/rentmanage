@@ -678,6 +678,36 @@ class ApiClient {
     return (jsonDecode(res.body) as Map).cast<String, dynamic>();
   }
 
+  /// Upload member image (avatar, aadhaar-front, aadhaar-back).
+  Future<Map<String, dynamic>> uploadMemberImage({
+    required String memberId,
+    required String kind, // avatar | aadhaar-front | aadhaar-back
+    required String filePath,
+  }) async {
+    final uri = Uri.parse('$baseUrl/api/members/$memberId/images/$kind');
+    final req = http.MultipartRequest('POST', uri);
+    if (token != null) req.headers['Authorization'] = 'Bearer $token';
+    req.files.add(await http.MultipartFile.fromPath('image', filePath));
+    final streamed = await req.send().timeout(_requestTimeout);
+    final res = await http.Response.fromStream(streamed);
+    if (res.statusCode != 200) _throw(res);
+    return (jsonDecode(res.body) as Map).cast<String, dynamic>();
+  }
+
+  Future<Map<String, dynamic>> deleteMemberImage({
+    required String memberId,
+    required String kind,
+  }) async {
+    final res = await _send(
+      () => http.delete(
+        Uri.parse('$baseUrl/api/members/$memberId/images/$kind'),
+        headers: _headers,
+      ),
+    );
+    if (res.statusCode != 200) _throw(res);
+    return (jsonDecode(res.body) as Map).cast<String, dynamic>();
+  }
+
   /// Vacate a member on [vacatingDate] (YYYY-MM-DD), keeping their history.
   Future<Map<String, dynamic>> vacateMember(
     String memberId, {
@@ -1002,26 +1032,30 @@ class OverdueReport {
           if (isLast) thisMonthAmt = remaining; // remainder lands on last month
           remaining -= thisMonthAmt;
 
-          periods.add(OverduePeriod(
-            id: '${m.id}-$i',
-            start: monthStart,
-            end: effectiveEnd,
-            rent: monthlyRent,
-            paid: 0,
-            pending: thisMonthAmt,
-          ));
+          periods.add(
+            OverduePeriod(
+              id: '${m.id}-$i',
+              start: monthStart,
+              end: effectiveEnd,
+              rent: monthlyRent,
+              paid: 0,
+              pending: thisMonthAmt,
+            ),
+          );
         }
 
-        rows.add(OverdueMember(
-          memberId: m.id,
-          name: m.name,
-          mobile: m.mobile,
-          roomNumber: room.roomNumber,
-          periodCount: periods.length,
-          totalOverdue: totalOverdue,
-          periods: periods,
-          currentPending: m.pending,
-        ));
+        rows.add(
+          OverdueMember(
+            memberId: m.id,
+            name: m.name,
+            mobile: m.mobile,
+            roomNumber: room.roomNumber,
+            periodCount: periods.length,
+            totalOverdue: totalOverdue,
+            periods: periods,
+            currentPending: m.pending,
+          ),
+        );
       }
     }
     rows.sort((a, b) => b.totalOverdue.compareTo(a.totalOverdue));
@@ -1613,6 +1647,20 @@ class MemberProfile {
   String get status => '${member['status'] ?? 'active'}';
   bool get isActive => status.toLowerCase() == 'active';
   DateTime? get vacatingDate => _asDate(member['vacatingDate']);
+
+  String? get avatarUrl => member['avatarUrl'] as String?;
+  String? get aadhaarFrontUrl => member['aadhaarFrontUrl'] as String?;
+  String? get aadhaarBackUrl => member['aadhaarBackUrl'] as String?;
+  String get kycStatus => '${member['kycStatus'] ?? 'pending_documents'}';
+  bool get documentsComplete => member['documentsComplete'] == true;
+  bool get hasAvatar =>
+      (member['avatar'] is Map) && ((member['avatar'] as Map)['path'] != null);
+  bool get hasAadhaarFront =>
+      (member['aadhaarFront'] is Map) &&
+      ((member['aadhaarFront'] as Map)['path'] != null);
+  bool get hasAadhaarBack =>
+      (member['aadhaarBack'] is Map) &&
+      ((member['aadhaarBack'] as Map)['path'] != null);
 
   double get monthlyRent {
     final v = member['monthlyRent'];

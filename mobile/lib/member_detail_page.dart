@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 
 import 'api.dart';
 import 'app_theme.dart';
+import 'member_document_preview_page.dart';
 import 'member_form_page.dart';
+import 'member_image_utils.dart';
 import 'motion.dart';
 import 'payment_drawer.dart';
 import 'payment_history_page.dart';
@@ -37,6 +40,11 @@ class _MemberDetailPageState extends State<MemberDetailPage> {
   bool _loading = true;
   String? _error;
   bool _inFlight = false;
+
+  /// Set while an avatar/Aadhaar image is being compressed and uploaded. The
+  /// documents card disables its actions and shows the current step.
+  bool _docsBusy = false;
+  String _docsBusyLabel = '';
 
   /// Lets the embedded ledger refresh right after a payment is recorded, so
   /// the new card appears at the top without leaving the page.
@@ -150,6 +158,139 @@ class _MemberDetailPageState extends State<MemberDetailPage> {
     if (waived == true && mounted) await _load(soft: true);
   }
 
+  /// Pick, compress and upload one image slot, then refresh the profile so the
+  /// new signed URL and KYC status appear without leaving the page.
+  Future<void> _uploadImage(MemberImageKind kind) async {
+    final profile = _profile;
+    if (profile == null || _docsBusy) return;
+
+    XFile? picked;
+    try {
+      picked = await pickMemberImage(context, kind: kind);
+    } catch (_) {
+      if (mounted) {
+        toastError(
+          context,
+          'Could not open the image picker. Check permissions and try again.',
+        );
+      }
+      return;
+    }
+    if (picked == null || !mounted) return;
+
+    setState(() {
+      _docsBusy = true;
+      _docsBusyLabel = 'Uploading ${kind.label.toLowerCase()}…';
+    });
+    try {
+      final filePath = await prepareMemberImage(picked, kind);
+      await widget.api.uploadMemberImage(
+        memberId: profile.id,
+        kind: kind.apiValue,
+        filePath: filePath,
+      );
+      if (!mounted) return;
+      toastOk(context, '${kind.label} uploaded.');
+      await _load(soft: true);
+    } on ApiException catch (e) {
+      if (mounted) {
+        toastError(
+          context,
+          e.message,
+          actionLabel: 'Retry',
+          onAction: () => _uploadImage(kind),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        toastError(
+          context,
+          'Upload failed. Check your connection and try again.',
+          actionLabel: 'Retry',
+          onAction: () => _uploadImage(kind),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _docsBusy = false;
+          _docsBusyLabel = '';
+        });
+      }
+    }
+  }
+
+  Future<void> _uploadMissingAadhaar(MemberProfile profile) async {
+    if (!profile.hasAadhaarFront) {
+      return _uploadImage(MemberImageKind.aadhaarFront);
+    }
+    if (!profile.hasAadhaarBack) {
+      return _uploadImage(MemberImageKind.aadhaarBack);
+    }
+  }
+
+  Future<void> _removeAvatar() async {
+    final profile = _profile;
+    if (profile == null || _docsBusy) return;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Remove profile photo?'),
+        content: const Text(
+          'The photo will be deleted from storage. Aadhaar images are not affected.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Remove'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() {
+      _docsBusy = true;
+      _docsBusyLabel = 'Removing profile photo…';
+    });
+    try {
+      await widget.api.deleteMemberImage(
+        memberId: profile.id,
+        kind: MemberImageKind.avatar.apiValue,
+      );
+      if (!mounted) return;
+      toastOk(context, 'Profile photo removed.');
+      await _load(soft: true);
+    } on ApiException catch (e) {
+      if (mounted) toastError(context, e.message);
+    } catch (_) {
+      if (mounted) {
+        toastError(
+          context,
+          'Could not remove the photo. Check your connection and try again.',
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _docsBusy = false;
+          _docsBusyLabel = '';
+        });
+      }
+    }
+  }
+
+  void _viewImage(String url, String title) {
+    Navigator.of(
+      context,
+    ).push(smoothRoute(MemberDocumentPreviewPage(imageUrl: url, title: title)));
+  }
+
   @override
   Widget build(BuildContext context) {
     final profile = _profile;
@@ -224,8 +365,10 @@ class _MemberDetailPageState extends State<MemberDetailPage> {
         children: [
           Reveal(child: _profileCard(profile)),
           const SizedBox(height: 12),
+          Reveal(delay: MotionDuration.stagger, child: _documentsCard(profile)),
+          const SizedBox(height: 12),
           Reveal(
-            delay: MotionDuration.stagger,
+            delay: MotionDuration.stagger * 2,
             child: _infoCard(context, profile),
           ),
           const SizedBox(height: 18),
@@ -272,6 +415,12 @@ class _MemberDetailPageState extends State<MemberDetailPage> {
             CircleAvatar(
               radius: 21,
               backgroundColor: soft,
+              foregroundImage: profile.avatarUrl == null
+                  ? null
+                  : NetworkImage(profile.avatarUrl!),
+              onForegroundImageError: profile.avatarUrl == null
+                  ? null
+                  : (_, _) {},
               child: Text(
                 profile.name.isEmpty ? '?' : profile.name[0].toUpperCase(),
                 style: theme.textTheme.titleMedium?.copyWith(
@@ -335,6 +484,322 @@ class _MemberDetailPageState extends State<MemberDetailPage> {
                 ),
               ],
             ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Documents card: profile photo plus the two private Aadhaar images. This is
+  /// also the "upload later" surface when a member was saved without documents.
+  Widget _documentsCard(MemberProfile profile) {
+    final theme = Theme.of(context);
+    final status = profile.kycStatus;
+    final color = kycStatusColor(status);
+    final soft = kycStatusSoft(status);
+    final complete = profile.documentsComplete;
+
+    Widget statusPill() => Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: soft,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Text(
+        kycStatusLabel(status),
+        style: theme.textTheme.bodySmall?.copyWith(
+          color: color,
+          fontSize: 10,
+          fontWeight: FontWeight.w700,
+          height: 1.1,
+        ),
+      ),
+    );
+
+    Widget placeholder(MemberImageKind kind, {required bool has}) {
+      return Container(
+        color: AppColors.neutralChip,
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              kind.isAadhaar ? Icons.badge_outlined : Icons.person_outline,
+              color: AppColors.secondaryText,
+              size: 26,
+            ),
+            const SizedBox(height: 4),
+            Text(
+              has ? 'Could not load' : 'Not uploaded',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: AppColors.secondaryText,
+                fontSize: 9.5,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    Widget aadhaarSlot(MemberImageKind kind, String? url, bool has) {
+      final radius = BorderRadius.circular(12);
+      final Widget preview = has && url != null
+          ? Image.network(
+              url,
+              fit: BoxFit.cover,
+              width: double.infinity,
+              loadingBuilder: (context, child, progress) {
+                if (progress == null) return child;
+                return Container(
+                  color: AppColors.neutralChip,
+                  alignment: Alignment.center,
+                  child: const SizedBox(
+                    height: 18,
+                    width: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                );
+              },
+              errorBuilder: (_, _, _) => placeholder(kind, has: true),
+            )
+          : placeholder(kind, has: has);
+
+      return Expanded(
+        child: PressScale(
+          enabled: !_docsBusy,
+          child: InkWell(
+            borderRadius: radius,
+            onTap: _docsBusy
+                ? null
+                : (has && url != null
+                      ? () => _viewImage(url, kind.label)
+                      : () => _uploadImage(kind)),
+            child: Container(
+              decoration: BoxDecoration(
+                color: AppColors.background,
+                borderRadius: radius,
+                border: Border.all(color: AppColors.border),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  AspectRatio(aspectRatio: 1.55, child: preview),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(8, 6, 6, 6),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                kind.label,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w700,
+                                  height: 1.1,
+                                ),
+                              ),
+                              Text(
+                                has ? 'Tap to view' : 'Tap to add',
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: AppColors.secondaryText,
+                                  fontSize: 9,
+                                  height: 1.2,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Icon(
+                          has
+                              ? Icons.visibility_outlined
+                              : Icons.add_a_photo_outlined,
+                          size: 15,
+                          color: AppColors.secondaryText,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Documents & photo',
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+                statusPill(),
+              ],
+            ),
+            if (!complete) ...[
+              const SizedBox(height: 10),
+              Container(
+                padding: const EdgeInsets.fromLTRB(10, 8, 6, 8),
+                decoration: BoxDecoration(
+                  color: soft,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Row(
+                  children: [
+                    Icon(Icons.info_outline, color: color, size: 18),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        profile.hasAadhaarFront && profile.hasAadhaarBack
+                            ? 'Aadhaar images are uploaded. KYC will complete after verification.'
+                            : 'Add both sides of the Aadhaar card to complete KYC.',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: AppColors.mainText,
+                          fontSize: 10.5,
+                          height: 1.25,
+                        ),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: _docsBusy
+                          ? null
+                          : () => _uploadMissingAadhaar(profile),
+                      child: const Text('Upload'),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                aadhaarSlot(
+                  MemberImageKind.aadhaarFront,
+                  profile.aadhaarFrontUrl,
+                  profile.hasAadhaarFront,
+                ),
+                const SizedBox(width: 10),
+                aadhaarSlot(
+                  MemberImageKind.aadhaarBack,
+                  profile.aadhaarBackUrl,
+                  profile.hasAadhaarBack,
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Aadhaar images are private. Only you can view them, through short-lived links.',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: AppColors.secondaryText,
+                fontSize: 9.5,
+                height: 1.3,
+              ),
+            ),
+            const SizedBox(height: 12),
+            Divider(height: 1, thickness: 1, color: AppColors.border),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                CircleAvatar(
+                  radius: 21,
+                  backgroundColor: AppColors.skySoft,
+                  foregroundImage: profile.avatarUrl == null
+                      ? null
+                      : NetworkImage(profile.avatarUrl!),
+                  onForegroundImageError: profile.avatarUrl == null
+                      ? null
+                      : (_, _) {},
+                  child: Text(
+                    profile.name.isEmpty ? '?' : profile.name[0].toUpperCase(),
+                    style: const TextStyle(
+                      color: AppColors.sky,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 15,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        'Profile photo',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      Text(
+                        profile.hasAvatar
+                            ? 'Tap change or remove anytime'
+                            : 'Optional · add anytime',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: AppColors.secondaryText,
+                          fontSize: 9.5,
+                          height: 1.2,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (profile.hasAvatar)
+                  IconButton(
+                    tooltip: 'Remove profile photo',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: _docsBusy ? null : _removeAvatar,
+                    icon: const Icon(
+                      Icons.delete_outline,
+                      size: 20,
+                      color: AppColors.danger,
+                    ),
+                  ),
+                TextButton(
+                  onPressed: _docsBusy
+                      ? null
+                      : () => _uploadImage(MemberImageKind.avatar),
+                  child: Text(profile.hasAvatar ? 'Change' : 'Add'),
+                ),
+              ],
+            ),
+            if (_docsBusy) ...[
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  const SizedBox(
+                    height: 14,
+                    width: 14,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      _docsBusyLabel,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: AppColors.secondaryText,
+                        fontSize: 10,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ],
         ),
       ),
@@ -507,9 +972,7 @@ class _MemberDetailPageState extends State<MemberDetailPage> {
         style: FilledButton.styleFrom(
           // Squarer than the default pill, and full width so it reads as
           // the bar's single action.
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(8),
-          ),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
         ),
         onPressed: canPay ? () => _recordPayment(profile) : null,
         icon: const Icon(Icons.payments_outlined, size: 18),

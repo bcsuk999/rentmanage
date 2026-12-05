@@ -43,8 +43,30 @@ Useful scripts:
 | `ADMIN_USERNAME` / `ADMIN_PASSWORD` | Admin credentials. Used by `npm run seed`, and on server start to create the admin if it is missing |
 | `ADMIN_NAME` / `ADMIN_CONTACT` | Admin display name and contact |
 | `ALLOW_REGISTRATION` | `false` hides `/register` and disables self-service sign-up |
+| `SUPABASE_URL` | Supabase project URL for member image storage |
+| `SUPABASE_SERVICE_ROLE_KEY` | Service-role key used **server-side only** to upload/delete/sign private member images |
+| `SUPABASE_BUCKET_MEMBER_DOCS` | Private bucket name (default `member-docs`) |
+| `SUPABASE_SIGNED_URL_TTL_SECONDS` | Lifetime of signed image URLs (default `3600`) |
 
 `.env` is gitignored. Never commit credentials.
+
+### Member image storage (Supabase)
+
+Aadhaar images and profile photos are uploaded through the Node API, optimized with
+`sharp`, and stored in a **private** Supabase Storage bucket named `member-docs`.
+MongoDB stores only the object path and metadata; the API returns short-lived
+signed URLs for display.
+
+1. Create a Supabase project and a **private** Storage bucket named `member-docs`.
+2. Set the bucket MIME types to `image/jpeg`, `image/png`, `image/webp` and a
+   5 MB file-size limit.
+3. Add `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` to the server environment.
+   The service-role key must never be shipped to the Flutter app.
+4. Restart the backend after changing the environment variables.
+
+If these variables are missing, members can still be created with
+`kycStatus = pending_documents`; image uploads fail with a clear server error
+until storage is configured.
 
 ## Accounts and roles
 
