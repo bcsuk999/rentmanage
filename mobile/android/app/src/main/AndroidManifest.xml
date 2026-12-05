@@ -2,6 +2,12 @@
     <!-- Network access for the rentmanage API (mobile data and Wi-Fi). -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Camera for member / Aadhaar photos. image_picker requests this at
+         runtime before opening the camera; the feature is marked optional so
+         the app still installs on devices without a camera. Gallery picks use
+         the system photo picker and need no storage permission. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
     <!-- Add member: show the device address book so the landlord can pick a
          tenant's name and mobile instead of typing them. Read-only; this app
          never writes or uploads the whole address book. -->
@@ -51,6 +57,11 @@
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>
+        </intent>
+        <!-- Android 11+ package visibility: lets image_picker see the camera
+             app it launches for member / Aadhaar photos. -->
+        <intent>
+            <action android:name="android.media.action.IMAGE_CAPTURE"/>
         </intent>
     </queries>
 </manifest>

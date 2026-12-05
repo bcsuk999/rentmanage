@@ -13,7 +13,7 @@ import 'app_theme.dart';
 enum MemberImageKind {
   avatar(
     apiValue: 'avatar',
-    label: 'Profile photo',
+    label: 'Member photo',
     maxWidth: 512,
     maxHeight: 512,
     quality: 72,

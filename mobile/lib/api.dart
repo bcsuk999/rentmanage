@@ -59,6 +59,7 @@ class RoomMember {
     required this.status,
     required this.mobile,
     this.aadhaarNumber = '',
+    this.avatarUrl,
     this.monthlyRent = 0,
     this.rentStartDate,
     this.joiningDate,
@@ -75,6 +76,9 @@ class RoomMember {
 
   final String mobile;
   final String aadhaarNumber;
+
+  /// Short-lived signed URL for the member's photo, or null when they have none.
+  final String? avatarUrl;
   final double monthlyRent;
   final DateTime? rentStartDate;
   final DateTime? joiningDate;
@@ -105,6 +109,7 @@ class RoomMember {
       status: '${json['status']}',
       mobile: '${json['mobile'] ?? ''}',
       aadhaarNumber: '${json['aadhaarNumber'] ?? ''}',
+      avatarUrl: json['avatarUrl'] as String?,
       monthlyRent: asDouble(json['monthlyRent']),
       rentStartDate: json['rentStartDate'] == null
           ? null
@@ -130,6 +135,7 @@ class RoomMember {
     'status': status,
     'mobile': mobile,
     'aadhaarNumber': aadhaarNumber,
+    if (avatarUrl != null) 'avatarUrl': avatarUrl,
     'monthlyRent': monthlyRent,
     if (rentStartDate != null)
       'rentStartDate': rentStartDate!.toIso8601String(),
@@ -218,6 +224,7 @@ class RoomDetailRow {
     required this.paid,
     required this.pending,
     required this.status,
+    this.avatarUrl,
     this.overdue = 0,
     this.periodId,
     this.periodStart,
@@ -232,6 +239,9 @@ class RoomDetailRow {
   final double paid;
   final double pending;
   final String status;
+
+  /// Short-lived signed URL for the member's photo, or null when they have none.
+  final String? avatarUrl;
 
   /// Unpaid rent carried over from cycles that have already ended.
   final double overdue;
@@ -261,6 +271,7 @@ class RoomDetailRow {
       pending: period == null ? 0 : asDouble(period['pendingAmount']),
       overdue: overdue == null ? 0 : asDouble(overdue['amt']),
       status: '${json['status'] ?? 'No period'}',
+      avatarUrl: member['avatarUrl'] as String?,
       periodId: period == null ? null : '${period['_id']}',
       periodStart: period == null ? null : asDate(period['startDate']),
       periodEnd: period == null ? null : asDate(period['endDate']),
@@ -322,6 +333,7 @@ class RoomDetail {
             pending: m.pending,
             status: m.status,
             overdue: m.overdue?.amount ?? 0,
+            avatarUrl: m.avatarUrl,
             // Only the individual room response has period ids/dates.
             periodId: null,
             periodStart: null,

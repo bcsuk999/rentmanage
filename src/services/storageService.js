@@ -186,6 +186,7 @@ async function uploadStagedImage({ ownerId, kind, file }) {
 /** Move a staged object to its final member path. Returns false on failure. */
 async function moveObject(fromPath, toPath) {
   if (!fromPath || !toPath || fromPath === toPath) return true;
+  urlCache.delete(fromPath);
   const supabase = getClient();
   const { error } = await supabase.storage.from(BUCKET).move(fromPath, toPath);
   if (error) {
@@ -197,6 +198,7 @@ async function moveObject(fromPath, toPath) {
 
 async function removeObject(path) {
   if (!path) return;
+  urlCache.delete(path);
   if (!isConfigured()) return;
   const supabase = getClient();
   const { error } = await supabase.storage.from(BUCKET).remove([path]);
@@ -205,13 +207,66 @@ async function removeObject(path) {
   }
 }
 
+// Signed URLs are short-lived but valid for an hour, and the same avatar is
+// requested on every rooms refresh. Cache them briefly so a list of N members
+// costs one Supabase call per path per hour instead of N calls per refresh.
+const urlCache = new Map();
+const CACHE_SKEW_MS = 60 * 1000;
+
+function cachedUrl(path) {
+  const hit = urlCache.get(path);
+  if (!hit) return null;
+  if (hit.expiresAt <= Date.now()) {
+    urlCache.delete(path);
+    return null;
+  }
+  return hit.url;
+}
+
+function rememberUrl(path, url) {
+  if (!url) return;
+  urlCache.set(path, {
+    url,
+    expiresAt: Date.now() + Math.max(SIGNED_URL_TTL * 1000 - CACHE_SKEW_MS, 0),
+  });
+}
+
 async function signedUrl(path) {
   if (!path) return null;
   if (!isConfigured()) return null;
+  const cached = cachedUrl(path);
+  if (cached) return cached;
   const supabase = getClient();
   const { data, error } = await supabase.storage.from(BUCKET).createSignedUrl(path, SIGNED_URL_TTL);
   if (error || !data || !data.signedUrl) return null;
+  rememberUrl(path, data.signedUrl);
   return data.signedUrl;
+}
+
+/**
+ * Sign several object paths at once. Returns a Map of path -> signed URL (or
+ * null for paths that could not be signed). Cached paths are skipped, and the
+ * rest go out in a single Supabase request.
+ */
+async function signedUrls(paths = []) {
+  const unique = [...new Set(paths.filter(Boolean))];
+  const result = new Map();
+  const missing = [];
+  for (const path of unique) {
+    const cached = cachedUrl(path);
+    if (cached) result.set(path, cached);
+    else missing.push(path);
+  }
+  if (!missing.length || !isConfigured()) return result;
+  const supabase = getClient();
+  const { data, error } = await supabase.storage.from(BUCKET).createSignedUrls(missing, SIGNED_URL_TTL);
+  if (error || !Array.isArray(data)) return result;
+  for (const item of data) {
+    if (!item || !item.path || !item.signedUrl) continue;
+    rememberUrl(item.path, item.signedUrl);
+    result.set(item.path, item.signedUrl);
+  }
+  return result;
 }
 
 async function attachImageUrls(member) {
@@ -252,6 +307,7 @@ module.exports = {
   optimizeImage,
   removeObject,
   signedUrl,
+  signedUrls,
   uploadMemberImage,
   uploadStagedImage,
 };

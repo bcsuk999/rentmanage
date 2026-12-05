@@ -6,6 +6,7 @@ const RentPeriod = require('../models/RentPeriod');
 const Payment = require('../models/Payment');
 const { ROOM_STATUSES } = require('../models/Room');
 const { ensurePeriodsForActiveMembers, selectPeriodsByMember, summarise } = require('./rentService');
+const storageService = require('./storageService');
 const { MONTHS, addDays, parseDateInput, startOfDay, toDateInput, today } = require('../utils/dates');
 const { requireOwnerId } = require('../utils/owner');
 const { ValidationError } = require('../utils/validate');
@@ -149,7 +150,8 @@ function matchesMember(member, term) {
  * the rent snapshot. [lapsed] is every unpaid cycle that has already ended, so
  * the badge reports real carry-over rather than this month's remainder.
  */
-function memberRow(member, period, lapsed) {
+function memberRow(member, period, lapsed, avatarUrls) {
+  const avatarPath = member.avatar && member.avatar.path;
   return {
     id: member._id,
     name: member.name,
@@ -158,7 +160,8 @@ function memberRow(member, period, lapsed) {
     monthlyRent: member.monthlyRent || 0,
     rentStartDate: member.rentStartDate || null,
     joiningDate: member.joiningDate || null,
-    avatar: member.avatar?.path ? { path: member.avatar.path } : null,
+    avatar: avatarPath ? { path: avatarPath } : null,
+    avatarUrl: avatarPath ? avatarUrls.get(avatarPath) || null : null,
     kycStatus: member.kycStatus || 'pending_documents',
     documentsComplete: Boolean(member.aadhaarFront?.path && member.aadhaarBack?.path),
     // A member with no cycle running today owes nothing right now, so the rent
@@ -226,6 +229,11 @@ async function listRooms({ status = 'All', paymentState = 'All', ownerId = null 
   const membersByRoom = groupByRoom(members);
   const periodsByMember = selectPeriodsByMember(periods, reference);
   const lapsedByMember = groupByMember(lapsedPeriods);
+  // Sign every avatar once for this response: the home and room screens show
+  // the member photo next to each row.
+  const avatarUrls = await storageService.signedUrls(
+    members.map((m) => (m.avatar && m.avatar.path) || null)
+  );
 
   const allRows = rooms.map((room) => {
     const roomMembers = membersByRoom.get(room._id.toString()) || [];
@@ -255,7 +263,8 @@ async function listRooms({ status = 'All', paymentState = 'All', ownerId = null 
       members: roomMembers.map((m) => memberRow(
         m,
         periodsByMember.get(m._id.toString()),
-        lapsedByMember.get(m._id.toString())
+        lapsedByMember.get(m._id.toString()),
+        avatarUrls
       )),
     };
   });

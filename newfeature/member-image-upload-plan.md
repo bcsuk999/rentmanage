@@ -186,6 +186,18 @@ Return updated member payload including:
 6. `createMember` moves each staged object into `members/{ownerId}/{memberId}/{folder}/{uuid}.webp`, deletes the staging record, and sets the member image metadata.
 7. Member is created with `kycStatus` recomputed from the images that were linked.
 
+## Member Detail screen (current behaviour)
+- The details page keeps a single "Documents & photo" card: profile photo + a
+  simple document surface. No separate parent-info or document cards.
+- Profile photo: avatar row with Add/Change, remove and a new **edit (pencil)**
+  icon that opens the avatar upload flow directly.
+- Aadhaar: when `documentsComplete` is false the card shows an info row + **Upload**
+  button; tapping it opens the new `MemberDocumentUploadPage`, which uploads the
+  missing side(s) and lets the owner enter/save the Aadhaar card number.
+- When the documents are uploaded, the card shows a **View documents** button that
+  opens the new `MemberDocumentGalleryPage` (swipeable full-screen viewer for
+  Aadhaar front/back).
+
 ## Upload later flow
 - Member is created successfully without blocking rent setup.
 - Member detail shows:

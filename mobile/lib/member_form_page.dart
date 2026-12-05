@@ -360,21 +360,19 @@ class _MemberFormPageState extends State<MemberFormPage> {
     }
 
     setState(() => _uploadingAll = true);
-    final failures = <String>[];
-    for (final kind in pending) {
-      final error = await _uploadKind(kind, quiet: true);
-      if (error != null) failures.add('${kind.label}: $error');
-    }
+    // Send every pending image at once instead of waiting for each one.
+    final results = await Future.wait(
+      pending.map((kind) async {
+        final error = await _uploadKind(kind, quiet: true);
+        return error == null ? null : '${kind.label}: $error';
+      }),
+    );
+    final failures = results.whereType<String>().toList();
     if (!mounted) return failures.isEmpty;
     setState(() => _uploadingAll = false);
 
     if (failures.isEmpty) {
-      if (!quiet) {
-        toastOk(
-          context,
-          'All images uploaded. They will be linked when you add the member.',
-        );
-      }
+      if (!quiet) toastOk(context, 'Upload success');
       return true;
     }
     if (!quiet) toastError(context, failures.join('\n'));
@@ -502,17 +500,19 @@ class _MemberFormPageState extends State<MemberFormPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            'Aadhaar card',
-            style: theme.textTheme.titleSmall?.copyWith(
-              fontWeight: FontWeight.w800,
-            ),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Aadhaar card',
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              if (hasBoth) _uploadAllButton(),
+            ],
           ),
-          if (hasBoth)
-            Align(
-              alignment: Alignment.topRight,
-              child: _uploadAllButton(),
-            ),
           const SizedBox(height: 12),
           Row(
             children: [
@@ -521,9 +521,12 @@ class _MemberFormPageState extends State<MemberFormPage> {
               _aadhaarTile(MemberImageKind.aadhaarBack, _backPick),
             ],
           ),
+          const SizedBox(height: 12),
           TextFormField(
             controller: _aadhaar,
-            decoration: const InputDecoration(labelText: 'Enter aadhaar number'),
+            decoration: const InputDecoration(
+              labelText: 'Enter aadhaar number',
+            ),
             keyboardType: TextInputType.number,
             inputFormatters: [FilteringTextInputFormatter.digitsOnly],
             maxLength: 12,
@@ -539,9 +542,33 @@ class _MemberFormPageState extends State<MemberFormPage> {
     );
   }
 
+  /// True when every picked image is uploaded and both Aadhaar sides are in.
+  /// Picking or replacing any image clears its staged id, so this flips back
+  /// to false and the upload button returns.
+  bool get _allPickedUploaded {
+    final picked = MemberImageKind.values.where(
+      (kind) => _pickFor(kind) != null,
+    );
+    if (picked.isEmpty || !picked.every(_isStaged)) return false;
+    return _isStaged(MemberImageKind.aadhaarFront) &&
+        _isStaged(MemberImageKind.aadhaarBack);
+  }
+
   /// Single upload button that sends every picked-but-not-yet-uploaded image.
   Widget _uploadAllButton() {
-    return OutlinedButton.icon(
+    if (_allPickedUploaded && !_uploadingAll) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(horizontal: 6),
+        child: Icon(Icons.check_circle, color: AppColors.success, size: 20),
+      );
+    }
+    return TextButton.icon(
+      style: TextButton.styleFrom(
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        minimumSize: Size.zero,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        visualDensity: VisualDensity.compact,
+      ),
       onPressed: _busy || _uploadingAll ? null : () => _uploadAll(),
       icon: _uploadingAll
           ? const SizedBox(
@@ -550,217 +577,119 @@ class _MemberFormPageState extends State<MemberFormPage> {
               child: CircularProgressIndicator(strokeWidth: 2),
             )
           : const Icon(Icons.cloud_upload_outlined, size: 18),
-      label: Text(_uploadingAll ? 'Uploading…' : 'Upload all images'),
+      label: Text(_uploadingAll ? 'Uploading…' : 'Upload images'),
     );
   }
 
-  /// Per-image upload control: button when an image is picked, spinner while it
-  /// is uploading, and a "Uploaded" marker once it is staged for the new member.
-  Widget _uploadStatus(MemberImageKind kind) {
-    final theme = Theme.of(context);
-    if (_isUploading(kind)) {
-      return const SizedBox(
-        height: 20,
-        width: 20,
-        child: CircularProgressIndicator(strokeWidth: 2),
-      );
-    }
-    if (_isStaged(kind)) {
-      return Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.cloud_done_outlined, size: 14, color: AppColors.success),
-          const SizedBox(width: 3),
-          Text(
-            'Uploaded',
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: AppColors.success,
-              fontSize: 10,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ],
-      );
-    }
-    return TextButton(
-      onPressed: _busy ? null : () => _uploadKind(kind),
-      style: TextButton.styleFrom(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-        minimumSize: const Size(60, 32),
-      ),
-      child: const Text('Upload'),
-    );
-  }
-
-  Widget _aadhaarTile(MemberImageKind kind, XFile? pick) {
+  /// Card-style image picker shared by every image slot, so the member photo
+  /// looks and behaves exactly like the Aadhaar front/back pickers.
+  Widget _imageTile(MemberImageKind kind, XFile? pick) {
     final theme = Theme.of(context);
     final has = pick != null;
     final radius = BorderRadius.circular(12);
 
-    return Expanded(
-      child: PressScale(
-        enabled: !_busy,
-        child: InkWell(
-          borderRadius: radius,
-          onTap: _busy ? null : () => _pickImage(kind),
-          child: Container(
-            decoration: BoxDecoration(
-              color: AppColors.background,
-              borderRadius: radius,
-              border: Border.all(
-                color: has ? AppColors.primary : AppColors.border,
-              ),
+    return PressScale(
+      enabled: !_busy,
+      child: InkWell(
+        borderRadius: radius,
+        onTap: _busy ? null : () => _pickImage(kind),
+        child: Container(
+          decoration: BoxDecoration(
+            color: AppColors.background,
+            borderRadius: radius,
+            border: Border.all(
+              color: has ? AppColors.primary : AppColors.border,
             ),
-            clipBehavior: Clip.antiAlias,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                AspectRatio(
-                  aspectRatio: 1.55,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      if (has)
-                        memberImageWidget(pick.path, fit: BoxFit.contain)
-                      else
-                        Container(
-                          color: AppColors.neutralChip,
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              const Icon(
-                                Icons.add_a_photo_outlined,
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AspectRatio(
+                aspectRatio: 1.55,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    if (has)
+                      memberImageWidget(pick.path, fit: BoxFit.contain)
+                    else
+                      Container(
+                        color: AppColors.neutralChip,
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              kind.isAadhaar
+                                  ? Icons.add_a_photo_outlined
+                                  : Icons.person_outline,
+                              color: AppColors.secondaryText,
+                              size: 24,
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              'Add photo',
+                              style: theme.textTheme.bodySmall?.copyWith(
                                 color: AppColors.secondaryText,
-                                size: 24,
+                                fontSize: 9.5,
                               ),
-                              const SizedBox(height: 4),
-                              Text(
-                                'Add photo',
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: AppColors.secondaryText,
-                                  fontSize: 9.5,
-                                ),
-                              ),
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
-                      if (has)
-                        Positioned(
-                          top: 4,
-                          right: 4,
-                          child: GestureDetector(
-                            onTap: _busy ? null : () => _clearPick(kind),
-                            child: Container(
-                              padding: const EdgeInsets.all(4),
-                              decoration: const BoxDecoration(
-                                color: Colors.black54,
-                                shape: BoxShape.circle,
-                              ),
-                              child: const Icon(
-                                Icons.close,
-                                size: 14,
-                                color: Colors.white,
-                              ),
+                      ),
+                    if (has)
+                      Positioned(
+                        top: 4,
+                        right: 4,
+                        child: GestureDetector(
+                          onTap: _busy ? null : () => _clearPick(kind),
+                          child: Container(
+                            padding: const EdgeInsets.all(4),
+                            decoration: const BoxDecoration(
+                              color: Colors.black54,
+                              shape: BoxShape.circle,
+                            ),
+                            child: const Icon(
+                              Icons.close,
+                              size: 14,
+                              color: Colors.white,
                             ),
                           ),
                         ),
-                    ],
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(8, 6, 6, 6),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          kind.label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
                       ),
-                    ],
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 6, 6, 6),
+                child: Center(
+                  child: Text(
+                    kind.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
     );
   }
 
+  Widget _aadhaarTile(MemberImageKind kind, XFile? pick) =>
+      Expanded(child: _imageTile(kind, pick));
+
   Widget _avatarTile() {
-    final theme = Theme.of(context);
-    final has = _avatarPick != null;
-    final avatarKind = MemberImageKind.avatar;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            CircleAvatar(
-              radius: 24,
-              backgroundColor: AppColors.skySoft,
-              backgroundImage: has
-                  ? memberImageProvider(_avatarPick!.path)
-                  : null,
-              child: has
-                  ? null
-                  : const Icon(
-                      Icons.person_outline,
-                      color: AppColors.sky,
-                      size: 22,
-                    ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    'Profile photo',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  Text(
-                    'Optional · add, change or remove anytime',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: AppColors.secondaryText,
-                      fontSize: 9.5,
-                      height: 1.2,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            if (has)
-              IconButton(
-                tooltip: 'Remove photo',
-                visualDensity: VisualDensity.compact,
-                onPressed: _busy ? null : () => _clearPick(avatarKind),
-                icon: const Icon(Icons.close, size: 18),
-              ),
-            TextButton(
-              onPressed: _busy ? null : () => _pickImage(avatarKind),
-              child: Text(has ? 'Change' : 'Add'),
-            ),
-          ],
-        ),
-        if (has) ...[
-          const SizedBox(height: 8),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: SizedBox(width: 180, child: _uploadStatus(avatarKind)),
-          ),
-        ],
-      ],
+    return Center(
+      child: FractionallySizedBox(
+        widthFactor: 0.48,
+        child: _imageTile(MemberImageKind.avatar, _avatarPick),
+      ),
     );
   }
 
@@ -842,10 +771,15 @@ class _MemberFormPageState extends State<MemberFormPage> {
         scrolledUnderElevation: 8,
         shadowColor: AppColors.mainText.withValues(alpha: 0.16),
         surfaceTintColor: Colors.transparent,
-        title: Text(
-          widget.isEdit
-              ? 'Edit member · Room ${widget.roomNumber}'
-              : 'Add member to Room ${widget.roomNumber}',
+        title: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(
+            widget.isEdit
+                ? 'Edit member · Room ${widget.roomNumber}'
+                : 'Add member · Room ${widget.roomNumber}',
+            maxLines: 1,
+          ),
         ),
       ),
       body: SingleChildScrollView(
@@ -897,7 +831,9 @@ class _MemberFormPageState extends State<MemberFormPage> {
               const SizedBox(height: 12),
               TextFormField(
                 controller: _parentName,
-                decoration: const InputDecoration(labelText: 'Parent name'),
+                decoration: const InputDecoration(
+                  labelText: "Enter parent's name",
+                ),
                 textCapitalization: TextCapitalization.words,
                 textInputAction: TextInputAction.next,
                 autovalidateMode: _autoValidate,
@@ -906,7 +842,9 @@ class _MemberFormPageState extends State<MemberFormPage> {
               const SizedBox(height: 12),
               TextFormField(
                 controller: _parentMobile,
-                decoration: const InputDecoration(labelText: 'Parent mobile'),
+                decoration: const InputDecoration(
+                  labelText: "Enter parent's mobile",
+                ),
                 keyboardType: TextInputType.number,
                 inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                 maxLength: 10,

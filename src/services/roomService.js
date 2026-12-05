@@ -6,6 +6,7 @@ const Member = require('../models/Member');
 const RentPeriod = require('../models/RentPeriod');
 const { ROOM_STATUSES } = require('../models/Room');
 const { summarise } = require('./rentService');
+const storageService = require('./storageService');
 const { MONTHS, startOfDay, today } = require('../utils/dates');
 const { requireOwnerId } = require('../utils/owner');
 const {
@@ -231,9 +232,19 @@ async function roomDetail(id, selectedRange, ownerId) {
     .sort({ vacatingDate: -1 })
     .lean();
 
+  // One batch of signed URLs for every member photo in this response, so the
+  // room page can show the avatar next to each active or vacated row.
+  const avatarUrls = await storageService.signedUrls(
+    [...members, ...historical].map((m) => (m.avatar && m.avatar.path) || null)
+  );
+  const withAvatar = (member) => ({
+    ...member,
+    avatarUrl: avatarUrls.get(member.avatar && member.avatar.path) || null,
+  });
+
   return {
     room: publicRoom(room),
-    members: rows,
+    members: rows.map((row) => ({ ...row, member: withAvatar(row.member) })),
     summary: {
       ...allTime,
       memberCount: members.length,
@@ -244,7 +255,7 @@ async function roomDetail(id, selectedRange, ownerId) {
     isFull: members.length >= (room.capacity || members.length),
     ranges,
     range,
-    historical,
+    historical: historical.map(withAvatar),
   };
 }
 

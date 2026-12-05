@@ -1,0 +1,7 @@
+- Member photos and Aadhaar images can be added from camera or gallery, compressed on device and stored privately in Supabase
+- Member details shows a pencil badge on the avatar and one documents row: Upload opens a dedicated page (both Aadhaar sides + Aadhaar number), View opens a swipeable full-screen gallery
+- Aadhaar front/back can be downloaded from the viewer
+- Member avatar now shows in room details, member rows and dashboard lists via short-lived signed URLs, batched and cached on the server
+- Add/Edit member uses the same card-style image picker for the member photo and Aadhaar sides, with one Upload images action that sends all pending images at once
+- Android camera permission is requested only when taking a photo; the feature is optional so the app installs on camera-less devices
+- Parent name and mobile now always appear on member details, with a dash when empty

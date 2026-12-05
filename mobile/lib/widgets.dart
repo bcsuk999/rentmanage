@@ -87,6 +87,7 @@ class MemberRow extends StatelessWidget {
     required this.rent,
     required this.paid,
     required this.pending,
+    this.avatarUrl,
     this.subtitle,
     this.dueDate,
     this.dateLabel = 'Due date',
@@ -98,6 +99,9 @@ class MemberRow extends StatelessWidget {
   final double rent;
   final double paid;
   final double pending;
+
+  /// Signed URL of the member's photo; the initial avatar is the fallback.
+  final String? avatarUrl;
   final String? subtitle;
   final DateTime? dueDate;
   final String dateLabel;
@@ -132,6 +136,12 @@ class MemberRow extends StatelessWidget {
               CircleAvatar(
                 radius: 17,
                 backgroundColor: AppColors.skySoft,
+                foregroundImage: avatarUrl == null || avatarUrl!.isEmpty
+                    ? null
+                    : NetworkImage(avatarUrl!),
+                onForegroundImageError: avatarUrl == null || avatarUrl!.isEmpty
+                    ? null
+                    : (_, _) {},
                 child: Text(
                   name.isEmpty ? '?' : name[0].toUpperCase(),
                   style: const TextStyle(

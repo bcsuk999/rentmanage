@@ -317,6 +317,7 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
                       child: MemberRow(
                         name: detail.rows[i].name,
                         status: detail.rows[i].status,
+                        avatarUrl: detail.rows[i].avatarUrl,
                         rent: detail.rows[i].rent,
                         paid: detail.rows[i].paid,
                         // Balance, not just this cycle: carry-over from ended

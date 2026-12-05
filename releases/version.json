@@ -1,6 +1,6 @@
 {
-  "version": "1.6.18",
-  "build": 22,
-  "apkUrl": "https://raw.githubusercontent.com/bcsuk999/rentmanage/main/releases/rentmanage-arm64-v1.6.18.apk",
-  "message": "Add member can now fill name and mobile from a contact, and the dashboard, overdue tab and payment records all export to PDF or Excel with grouped rows and summaries."
+  "version": "1.6.19",
+  "build": 23,
+  "apkUrl": "https://raw.githubusercontent.com/bcsuk999/rentmanage/main/releases/rentmanage-arm64-v1.6.19.apk",
+  "message": "Member photos and Aadhaar documents get a cleaner flow: a pencil badge on the avatar, a dedicated upload page with the Aadhaar number, and a swipeable document viewer. Member photos now appear in room and dashboard lists."
 }

@@ -1567,6 +1567,7 @@ class _RoomCard extends StatelessWidget {
                             MemberRow(
                               name: room.members[i].name,
                               status: room.members[i].status,
+                              avatarUrl: room.members[i].avatarUrl,
                               rent: room.members[i].rent,
                               paid: room.members[i].paid,
                               // Outstanding balance, not just the running cycle:
