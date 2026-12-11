@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="180" height="180" viewBox="0 0 180 180" fill="none">
+  <defs>
+    <linearGradient id="searchCardGlass" x1="36" y1="30" x2="140" y2="146" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#EEF2FF" stop-opacity="0.98"/>
+      <stop offset="55%" stop-color="#E0E7FF" stop-opacity="0.72"/>
+      <stop offset="100%" stop-color="#C7D2FE" stop-opacity="0.5"/>
+    </linearGradient>
+    <linearGradient id="searchSheen" x1="44" y1="34" x2="112" y2="96" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.0"/>
+    </linearGradient>
+    <linearGradient id="lensGlass" x1="88" y1="76" x2="136" y2="124" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E0F2FE" stop-opacity="0.95"/>
+      <stop offset="100%" stop-color="#BAE6FD" stop-opacity="0.65"/>
+    </linearGradient>
+  </defs>
+  <circle cx="90" cy="92" r="68" fill="#EEF2FF" fill-opacity="0.45"/>
+  <rect x="38" y="34" width="92" height="108" rx="20" fill="url(#searchCardGlass)" stroke="#635BDB" stroke-width="3.2"/>
+  <rect x="42" y="38" width="84" height="100" rx="16" stroke="#FFFFFF" stroke-opacity="0.85" stroke-width="2"/>
+  <path d="M42 52C42 44.268 48.268 38 56 38H112C119.732 38 126 44.268 126 52V78C104 72 76 76 42 88V52Z" fill="url(#searchSheen)"/>
+  <path d="M56 62H96M56 76H84M56 90H76" stroke="#635BDB" stroke-width="3.2" stroke-linecap="round" stroke-opacity="0.55"/>
+  <circle cx="112" cy="100" r="24" fill="url(#lensGlass)" stroke="#0284C7" stroke-width="3.5"/>
+  <circle cx="112" cy="100" r="18" stroke="#FFFFFF" stroke-opacity="0.85" stroke-width="2"/>
+  <path d="M105.5 93.5L118.5 106.5M118.5 93.5L105.5 106.5" stroke="#0284C7" stroke-width="3.2" stroke-linecap="round"/>
+  <path d="M130 118L148 136" stroke="#0284C7" stroke-width="5.5" stroke-linecap="round"/>
+  <path d="M144 42L146 47L151 49L146 51L144 56L142 51L137 49L142 47L144 42Z" fill="#635BDB" fill-opacity="0.55"/>
+  <circle cx="28" cy="70" r="3" fill="#0284C7" fill-opacity="0.45"/>
+</svg>

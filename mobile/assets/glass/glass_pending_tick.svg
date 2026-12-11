@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96" fill="none">
+  <defs>
+    <linearGradient id="bgAmber" x1="16" y1="12" x2="80" y2="84" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FEF3C7" stop-opacity="0.95"/>
+      <stop offset="55%" stop-color="#FDE68A" stop-opacity="0.65"/>
+      <stop offset="100%" stop-color="#FCD34D" stop-opacity="0.45"/>
+    </linearGradient>
+    <linearGradient id="glassSheenAmber" x1="24" y1="14" x2="64" y2="54" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.85"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.0"/>
+    </linearGradient>
+    <linearGradient id="innerRimAmber" x1="48" y1="12" x2="48" y2="84" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.15"/>
+    </linearGradient>
+  </defs>
+  <circle cx="48" cy="48" r="38" fill="url(#bgAmber)"/>
+  <path d="M22 36C27 21 41 13 56 15C65 16.5 72 21 76 28C66 25 53 26 41 31C32 34.5 26 39 22 36Z" fill="url(#glassSheenAmber)"/>
+  <circle cx="48" cy="48" r="35.5" stroke="url(#innerRimAmber)" stroke-width="2"/>
+  <circle cx="48" cy="48" r="38" stroke="#D97706" stroke-width="3.2"/>
+  <circle cx="48" cy="48" r="21" stroke="#D97706" stroke-width="3.2" fill="#FFFFFF" fill-opacity="0.35"/>
+  <path d="M40.5 48.5L45.5 53.5L56.5 42.5" stroke="#D97706" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M48 31V33.5M48 62.5V65M31 48H33.5M62.5 48H65" stroke="#D97706" stroke-width="2.4" stroke-linecap="round"/>
+</svg>

@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96" fill="none">
+  <defs>
+    <linearGradient id="bgWhatsApp" x1="16" y1="12" x2="80" y2="84" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#DCFCE7" stop-opacity="0.95"/>
+      <stop offset="55%" stop-color="#BBF7D0" stop-opacity="0.65"/>
+      <stop offset="100%" stop-color="#86EFAC" stop-opacity="0.45"/>
+    </linearGradient>
+    <linearGradient id="glassSheenWhatsApp" x1="24" y1="14" x2="64" y2="54" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.85"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.0"/>
+    </linearGradient>
+    <linearGradient id="innerRimWhatsApp" x1="48" y1="12" x2="48" y2="84" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.15"/>
+    </linearGradient>
+  </defs>
+  <circle cx="48" cy="48" r="38" fill="url(#bgWhatsApp)"/>
+  <path d="M22 36C27 21 41 13 56 15C65 16.5 72 21 76 28C66 25 53 26 41 31C32 34.5 26 39 22 36Z" fill="url(#glassSheenWhatsApp)"/>
+  <circle cx="48" cy="48" r="35.5" stroke="url(#innerRimWhatsApp)" stroke-width="2"/>
+  <circle cx="48" cy="48" r="38" stroke="#15803D" stroke-width="3.2"/>
+  <path d="M48 28C37.5 28 29 36.4 29 46.8C29 50.6 30.1 54.1 32.1 57.1L29 68L40.2 65.1C43 66.6 46.2 67.5 49.5 67.5C60 67.5 68.5 59.1 68.5 48.7C68.5 38.3 60 28 48 28Z" fill="#FFFFFF" fill-opacity="0.55" stroke="#15803D" stroke-width="3.2" stroke-linejoin="round"/>
+  <g transform="translate(34 34) scale(1.1667)">
+    <path d="M6.62 10.79c1.44 2.83 3.76 5.14 6.59 6.59l2.2-2.2c.27-.27.67-.36 1.02-.24 1.12.37 2.33.57 3.57.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1-9.39 0-17-7.61-17-17 0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.25.2 2.45.57 3.57.11.35.03.74-.25 1.02l-2.2 2.2z" fill="#15803D"/>
+  </g>
+</svg>

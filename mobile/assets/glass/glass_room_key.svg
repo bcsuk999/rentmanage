@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96" fill="none">
+  <defs>
+    <linearGradient id="bgSky" x1="16" y1="12" x2="80" y2="84" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E0F2FE" stop-opacity="0.95"/>
+      <stop offset="55%" stop-color="#BAE6FD" stop-opacity="0.65"/>
+      <stop offset="100%" stop-color="#7DD3FC" stop-opacity="0.45"/>
+    </linearGradient>
+    <linearGradient id="glassSheenSky" x1="24" y1="14" x2="64" y2="54" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.88"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.0"/>
+    </linearGradient>
+    <linearGradient id="innerRimSky" x1="48" y1="12" x2="48" y2="84" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.15"/>
+    </linearGradient>
+  </defs>
+  <circle cx="48" cy="48" r="38" fill="url(#bgSky)"/>
+  <path d="M22 36C27 21 41 13 56 15C65 16.5 72 21 76 28C66 25 53 26 41 31C32 34.5 26 39 22 36Z" fill="url(#glassSheenSky)"/>
+  <circle cx="48" cy="48" r="35.5" stroke="url(#innerRimSky)" stroke-width="2"/>
+  <circle cx="48" cy="48" r="38" stroke="#0284C7" stroke-width="3.2"/>
+  <path d="M28 46L48 29L68 46" stroke="#0284C7" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M34 42V64H62V42" fill="#FFFFFF" fill-opacity="0.55" stroke="#0284C7" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="48" cy="49" r="4.5" stroke="#0284C7" stroke-width="2.8"/>
+  <path d="M48 53.5V60M48 57.5H51.5" stroke="#0284C7" stroke-width="2.8" stroke-linecap="round"/>
+</svg>

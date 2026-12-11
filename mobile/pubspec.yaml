@@ -1,4 +1,4 @@
-﻿name: rentmanage
+name: rentmanage
 description: "Room rent management app"
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.6.19+23
+version: 1.6.20+24
 
 environment:
   sdk: ^3.13.0-4.0.dev
@@ -49,7 +49,9 @@ dependencies:
   pdf: ^3.13.1
   excel_plus: ^2.29.3
   share_plus: ^13.3.1
+  url_launcher: ^6.3.2
   web: ^1.1.1
+  flutter_svg: ^2.5.1
 
 dev_dependencies:
   flutter_test:
@@ -76,7 +78,13 @@ flutter:
   assets:
     - logo.png
     - assets/success.json
+    - assets/whatsapp.png
     - assets/fonts/Lato-Regular.ttf
+    - assets/glass/
+    - assets/nav/
+    - assets/empty/
+    - assets/icons/
+    - assets/states/
 
   # To add assets to your application, add an assets section, like this:
   # assets:

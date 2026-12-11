@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'app_theme.dart';
+import 'glass_asset.dart';
 import 'motion.dart';
 import 'status_colors.dart';
 
@@ -72,6 +73,53 @@ class ThinProgress extends StatelessWidget {
   }
 }
 
+/// Glass avatar base with the person's initial: sky for members, violet for
+/// the landlord. Falls back to `?` when no name is known.
+class GlassInitialAvatar extends StatelessWidget {
+  const GlassInitialAvatar({
+    super.key,
+    required this.name,
+    this.size = 44,
+    this.isLandlord = false,
+  });
+
+  final String name;
+  final double size;
+  final bool isLandlord;
+
+  String get _initial {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) return '?';
+    return trimmed[0].toUpperCase();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final asset = isLandlord ? AvatarAssets.landlord : AvatarAssets.member;
+    final textColor = isLandlord ? AppColors.primary : AppColors.sky;
+
+    return SizedBox(
+      width: size,
+      height: size,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          GlassAsset(asset, size: size),
+          Text(
+            _initial,
+            style: TextStyle(
+              color: textColor,
+              fontSize: size * 0.42,
+              fontWeight: FontWeight.w800,
+              height: 1.0,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// Compact member rent row used on room cards and detail screens.
 /// A single customer row in the Khata-style list: soft initial avatar, name with
 /// a quiet meta line, and the balance pinned right with a small caption above it.
@@ -92,6 +140,8 @@ class MemberRow extends StatelessWidget {
     this.dueDate,
     this.dateLabel = 'Due date',
     this.onTap,
+    this.onRemind,
+    this.showPendingTick = true,
   });
 
   final String name;
@@ -107,6 +157,14 @@ class MemberRow extends StatelessWidget {
   final String dateLabel;
   final VoidCallback? onTap;
 
+  /// When set, a compact WhatsApp reminder action is shown before the chevron.
+  /// Callers pass it only for Overdue/Partial rows.
+  final VoidCallback? onRemind;
+
+  /// Whether the pending glass tick is drawn next to the status caption.
+  /// Home rows skip it; the caption text already names the state.
+  final bool showPendingTick;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -118,6 +176,19 @@ class MemberRow extends StatelessWidget {
     final caption = empty
         ? 'No period'
         : (pending <= 0 ? '' : displayStatus(status));
+    final lowerStatus = status.toLowerCase();
+    // The glass badges only mark states the row actually shows: a settled row
+    // gets the success tick, a partial or not-yet-due cycle gets the pending
+    // tick. Plain empty rows stay unmarked.
+    final settled =
+        !empty &&
+        pending <= 0 &&
+        (lowerStatus == 'paid' || lowerStatus == 'fully paid');
+    final awaiting =
+        !empty &&
+        (lowerStatus == 'partial' ||
+            lowerStatus == 'upcoming' ||
+            lowerStatus == 'no period');
     // No "paid of rent" line: the amount on the right already says what is
     // owed, so the row keeps only the phone number (when given) and the date.
     final meta = [
@@ -135,21 +206,14 @@ class MemberRow extends StatelessWidget {
             children: [
               CircleAvatar(
                 radius: 17,
-                backgroundColor: AppColors.skySoft,
+                backgroundColor: Colors.transparent,
                 foregroundImage: avatarUrl == null || avatarUrl!.isEmpty
                     ? null
                     : NetworkImage(avatarUrl!),
                 onForegroundImageError: avatarUrl == null || avatarUrl!.isEmpty
                     ? null
                     : (_, _) {},
-                child: Text(
-                  name.isEmpty ? '?' : name[0].toUpperCase(),
-                  style: const TextStyle(
-                    color: AppColors.sky,
-                    fontWeight: FontWeight.w800,
-                    fontSize: 14,
-                  ),
-                ),
+                child: GlassInitialAvatar(name: name, size: 34),
               ),
               const SizedBox(width: 10),
               Expanded(
@@ -199,29 +263,98 @@ class MemberRow extends StatelessWidget {
               Column(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  if (caption.isNotEmpty) ...[
+                  if (settled)
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const GlassAsset(
+                          GlassAssets.successTick,
+                          size: 24,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          'Paid',
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            color: AppColors.success,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 14,
+                            height: 1.15,
+                          ),
+                        ),
+                      ],
+                    )
+                  else ...[
+                    if (caption.isNotEmpty) ...[
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (awaiting && showPendingTick) ...[
+                            const GlassAsset(
+                              GlassAssets.pendingTick,
+                              size: 24,
+                            ),
+                            const SizedBox(width: 4),
+                          ],
+                          Text(
+                            caption,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: AppColors.secondaryText,
+                              fontSize: 9.5,
+                              height: 1.1,
+                              letterSpacing: 0.1,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 1),
+                    ],
                     Text(
-                      caption,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: AppColors.secondaryText,
-                        fontSize: 9.5,
-                        height: 1.1,
-                        letterSpacing: 0.1,
+                      empty ? '—' : (pending <= 0 ? 'Paid' : inr(pending)),
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        color: amountColor,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 14,
+                        height: 1.15,
                       ),
                     ),
-                    const SizedBox(height: 1),
                   ],
-                  Text(
-                    empty ? '—' : (pending <= 0 ? 'Paid' : inr(pending)),
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      color: amountColor,
-                      fontWeight: FontWeight.w800,
-                      fontSize: 14,
-                      height: 1.15,
-                    ),
-                  ),
                 ],
               ),
+              if (onRemind != null) ...[
+                const SizedBox(width: 4),
+                PressScale(
+                  child: OutlinedButton(
+                    onPressed: onRemind,
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppColors.primary,
+                      side: const BorderSide(color: AppColors.border),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      minimumSize: const Size(54, 58),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                    ),
+                    child: const Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        GlassAsset(GlassAssets.whatsappShare, size: 24),
+                        SizedBox(height: 2),
+                        Text(
+                          'Remind',
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
               if (onTap != null) ...[
                 const SizedBox(width: 2),
                 const Icon(
@@ -361,13 +494,17 @@ class SummaryMetric extends StatelessWidget {
 /// the left of the label at the same size as the label text.
 class SplitSummaryFigure {
   const SplitSummaryFigure({
-    required this.icon,
+    this.icon,
+    this.iconAsset,
     required this.value,
     required this.label,
     required this.color,
-  });
+  }) : assert(icon != null || iconAsset != null);
 
-  final IconData icon;
+  final IconData? icon;
+
+  /// Optional SVG mark. When set it replaces [icon] next to the label.
+  final String? iconAsset;
   final String value;
   final String label;
   final Color color;
@@ -381,6 +518,7 @@ class SplitSummaryCard extends StatelessWidget {
     required this.left,
     required this.right,
     this.third,
+    this.leading,
   });
 
   final SplitSummaryFigure left;
@@ -388,6 +526,10 @@ class SplitSummaryCard extends StatelessWidget {
 
   /// Optional third figure, used by the dashboard's three-up summaries.
   final SplitSummaryFigure? third;
+
+  /// Optional glass mark shown before the figures, e.g. the room key or the
+  /// overdue alert that gives the card its subject.
+  final Widget? leading;
 
   @override
   Widget build(BuildContext context) {
@@ -398,6 +540,13 @@ class SplitSummaryCard extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: 12),
         child: Row(
           children: [
+            if (leading != null) ...[
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: leading,
+              ),
+              Container(width: 1, height: 34, color: AppColors.border),
+            ],
             for (var i = 0; i < figures.length; i++) ...[
               if (i > 0)
                 Container(width: 1, height: 34, color: AppColors.border),
@@ -425,20 +574,26 @@ class SplitSummaryCard extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 3),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(f.icon, size: labelSize, color: AppColors.secondaryText),
-            const SizedBox(width: 4),
-            Text(
-              f.label,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: AppColors.secondaryText,
-                fontSize: labelSize,
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (f.iconAsset != null)
+                GlassAsset(f.iconAsset!, size: 18)
+              else
+                Icon(f.icon, size: labelSize, color: AppColors.secondaryText),
+              const SizedBox(width: 4),
+              Text(
+                f.label,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: AppColors.secondaryText,
+                  fontSize: labelSize,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ],
     );
@@ -547,11 +702,15 @@ class EmptyPanel extends StatelessWidget {
     required this.icon,
     required this.title,
     required this.body,
+    this.illustration,
     this.actionLabel,
     this.onAction,
   });
 
   final IconData icon;
+
+  /// Optional glass spot illustration. When set it replaces the icon bubble.
+  final String? illustration;
   final String title;
   final String body;
   final String? actionLabel;
@@ -566,18 +725,17 @@ class EmptyPanel extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              padding: const EdgeInsets.all(18),
-              decoration: BoxDecoration(
-                color: AppColors.primary.withValues(alpha: 0.1),
-                shape: BoxShape.circle,
+            if (illustration != null)
+              GlassEmptySpot(illustration!)
+            else
+              Container(
+                padding: const EdgeInsets.all(18),
+                decoration: BoxDecoration(
+                  color: AppColors.primary.withValues(alpha: 0.1),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(icon, size: 36, color: AppColors.primary),
               ),
-              child: const Icon(
-                Icons.meeting_room_outlined,
-                size: 36,
-                color: AppColors.primary,
-              ),
-            ),
             const SizedBox(height: 14),
             Text(
               title,
@@ -632,18 +790,7 @@ class ErrorPanel extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              padding: const EdgeInsets.all(18),
-              decoration: const BoxDecoration(
-                color: AppColors.dangerSoft,
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(
-                Icons.wifi_off_outlined,
-                size: 36,
-                color: AppColors.danger,
-              ),
-            ),
+            const GlassEmptySpot(EmptyAssets.connectionError),
             const SizedBox(height: 14),
             Text(
               'Connection Error',

@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96" fill="none">
+  <defs>
+    <linearGradient id="bgLeaveRed" x1="16" y1="12" x2="80" y2="84" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FEE2E2" stop-opacity="0.95"/>
+      <stop offset="55%" stop-color="#FECACA" stop-opacity="0.65"/>
+      <stop offset="100%" stop-color="#FCA5A5" stop-opacity="0.45"/>
+    </linearGradient>
+    <linearGradient id="glassSheenLeave" x1="24" y1="14" x2="64" y2="54" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.85"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.0"/>
+    </linearGradient>
+    <linearGradient id="innerRimLeave" x1="48" y1="12" x2="48" y2="84" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.15"/>
+    </linearGradient>
+  </defs>
+  <circle cx="48" cy="48" r="38" fill="url(#bgLeaveRed)"/>
+  <path d="M22 36C27 21 41 13 56 15C65 16.5 72 21 76 28C66 25 53 26 41 31C32 34.5 26 39 22 36Z" fill="url(#glassSheenLeave)"/>
+  <circle cx="48" cy="48" r="35.5" stroke="url(#innerRimLeave)" stroke-width="2"/>
+  <circle cx="48" cy="48" r="38" stroke="#DC2626" stroke-width="3.2"/>
+  <g transform="scale(1.5)">
+    <path d="M29 20H23C21.3431 20 20 21.3431 20 23V41C20 42.6569 21.3431 44 23 44H29" fill="none" stroke="#DC2626" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M38 26L44 32L38 38" fill="none" stroke="#DC2626" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M44 32H28" fill="none" stroke="#DC2626" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

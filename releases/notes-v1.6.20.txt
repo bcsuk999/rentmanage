@@ -1,0 +1,4 @@
+- WhatsApp rent reminders: one tap on Overdue cards, Room Details or Member Details opens the tenant's chat with a pre-filled reminder (name, room, rent period, pending amount, due date); falls back to the share sheet when WhatsApp is unavailable
+- Payment receipt sharing on WhatsApp: quick text receipt or branded receipt card after recording a payment, and from Payment History
+- Missing/invalid mobile numbers show a toast instead of failing silently
+- New glass-style UI refresh: refreshed navigation, empty/state illustrations, icons and glass assets across the app

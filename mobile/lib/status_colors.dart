@@ -24,9 +24,31 @@ Color memberStatusColor(String status) {
 bool isOverdueStatus(String status) => status.toLowerCase() == 'overdue';
 
 /// Display label for a rent status. Backend values stay untouched;
-/// users see "Due" instead of "Pending" everywhere.
-String displayStatus(String status) =>
-    status.toLowerCase() == 'pending' ? 'Due' : status;
+/// users see "Due" instead of "Pending" or "Partial" everywhere.
+String displayStatus(String status) {
+  switch (status.toLowerCase()) {
+    case 'pending':
+    case 'partial':
+      return 'Due';
+    default:
+      return status;
+  }
+}
+
+/// True when a rent status carries a balance worth reminding about:
+/// Overdue, Due/Pending or Partial. Paid and Upcoming rows never show the
+/// WhatsApp reminder action.
+bool canSendReminder(String status) {
+  switch (status.toLowerCase()) {
+    case 'overdue':
+    case 'pending':
+    case 'due':
+    case 'partial':
+      return true;
+    default:
+      return false;
+  }
+}
 
 /// Soft pill background for a status.
 Color memberStatusSoft(String status) {
@@ -50,7 +72,11 @@ Color memberStatusSoft(String status) {
 List<BoxShadow>? memberGlow(String status) {
   if (!isOverdueStatus(status)) return null;
   return [
-    BoxShadow(color: AppColors.danger.withValues(alpha: 0.35), blurRadius: 12, spreadRadius: 1),
+    BoxShadow(
+      color: AppColors.danger.withValues(alpha: 0.35),
+      blurRadius: 12,
+      spreadRadius: 1,
+    ),
   ];
 }
 
@@ -85,7 +111,20 @@ String inr(double value) {
   return '₹$text';
 }
 
-const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const _months = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+];
 
 /// '2026-10-01T00:00:00.000Z' -> '01 Oct 2026'. Falls back to raw text.
 String fmtDateIso(String iso) {
@@ -108,14 +147,16 @@ String fmtDateShortIso(String iso) {
 }
 
 /// DateTime -> '01 Oct'.
-String fmtDateShort(DateTime d) => '${d.day.toString().padLeft(2, '0')} ${_months[d.month - 1]}';
+String fmtDateShort(DateTime d) =>
+    '${d.day.toString().padLeft(2, '0')} ${_months[d.month - 1]}';
 
 /// DateTime -> '01-10-2026', for labels that spell out what the date is.
 String fmtDateNumeric(DateTime d) =>
     '${d.day.toString().padLeft(2, '0')}-${d.month.toString().padLeft(2, '0')}-${d.year}';
 
 /// DateTime -> '1 Oct 2026', the reading form used for due dates.
-String fmtDateMedium(DateTime d) => '${d.day} ${_months[d.month - 1]} ${d.year}';
+String fmtDateMedium(DateTime d) =>
+    '${d.day} ${_months[d.month - 1]} ${d.year}';
 
 /// ISO datetime -> '10:13:22 PM'. Empty string when absent/unparseable.
 String fmtTimeIso(String iso) {

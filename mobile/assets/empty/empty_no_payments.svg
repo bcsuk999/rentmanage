@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="180" height="180" viewBox="0 0 180 180" fill="none">
+  <defs>
+    <linearGradient id="skyReceipt" x1="44" y1="28" x2="136" y2="152" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E0F2FE" stop-opacity="0.98"/>
+      <stop offset="55%" stop-color="#BAE6FD" stop-opacity="0.72"/>
+      <stop offset="100%" stop-color="#7DD3FC" stop-opacity="0.5"/>
+    </linearGradient>
+    <linearGradient id="skySheen" x1="54" y1="32" x2="116" y2="96" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.0"/>
+    </linearGradient>
+  </defs>
+  <circle cx="90" cy="92" r="68" fill="#E0F2FE" fill-opacity="0.45"/>
+  <path d="M54 34H126V146L117 139L108 146L99 139L90 146L81 139L72 146L63 139L54 146V34Z" fill="url(#skyReceipt)" stroke="#0284C7" stroke-width="3.2" stroke-linejoin="round"/>
+  <path d="M58 38H122V86C102 80 80 84 58 94V38Z" fill="url(#skySheen)"/>
+  <path d="M81 52H101M81 61H101M81 52C89 52 94.5 55.8 94.5 61C94.5 66.2 89 70 81 70L98 84" stroke="#0284C7" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M68 98H102M68 110H94M68 122H88" stroke="#0284C7" stroke-width="3" stroke-linecap="round" stroke-opacity="0.6"/>
+  <circle cx="118" cy="116" r="21" fill="#FFFFFF" fill-opacity="0.88" stroke="#0284C7" stroke-width="3.2"/>
+  <circle cx="118" cy="116" r="15" stroke="#0284C7" stroke-opacity="0.35" stroke-width="2"/>
+  <path d="M133 131L148 146" stroke="#0284C7" stroke-width="5" stroke-linecap="round"/>
+  <path d="M36 46L38 51L43 53L38 55L36 60L34 55L29 53L34 51L36 46Z" fill="#0284C7" fill-opacity="0.55"/>
+  <circle cx="144" cy="58" r="3" fill="#0284C7" fill-opacity="0.45"/>
+</svg>

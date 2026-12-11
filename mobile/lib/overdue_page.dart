@@ -3,10 +3,14 @@ import 'package:flutter/material.dart';
 import 'api.dart';
 import 'app_theme.dart';
 import 'export_service.dart';
+import 'glass_asset.dart';
+import 'member_detail_page.dart';
 import 'motion.dart';
 import 'payment_drawer.dart';
 import 'payment_history_page.dart';
+import 'receipt_formatter.dart';
 import 'status_colors.dart';
+import 'whatsapp_service.dart';
 import 'widgets.dart';
 
 /// Days since the member's earliest overdue period ended.
@@ -56,24 +60,22 @@ String overduePeriodCell(OverdueMember m) {
 
 /// Builds the overdue report for the currently selected days-overdue bucket.
 ExportTable buildOverdueExportTable(OverdueReport report, String bucket) {
-  final members = report.members
-      .where((m) => overdueMemberInBucket(m, bucket))
-      .toList()
-      // The API does not guarantee members arrive grouped by room. Sorting
-      // here keeps one room's members adjacent so the room cell can span them
-      // instead of repeating the same name down the report.
-      ..sort((a, b) {
-        final byRoom = a.roomNumber.trim().toLowerCase().compareTo(
-              b.roomNumber.trim().toLowerCase(),
-            );
-        if (byRoom != 0) return byRoom;
-        return a.name.toLowerCase().compareTo(b.name.toLowerCase());
-      });
+  final members =
+      report.members.where((m) => overdueMemberInBucket(m, bucket)).toList()
+        // The API does not guarantee members arrive grouped by room. Sorting
+        // here keeps one room's members adjacent so the room cell can span them
+        // instead of repeating the same name down the report.
+        ..sort((a, b) {
+          final byRoom = a.roomNumber.trim().toLowerCase().compareTo(
+            b.roomNumber.trim().toLowerCase(),
+          );
+          if (byRoom != 0) return byRoom;
+          return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+        });
   final rows = <List<String>>[];
   final roomKeys = <String>[];
 
-  String roomLabel(String value) =>
-      value.trim().isEmpty ? '[ empty ]' : value;
+  String roomLabel(String value) => value.trim().isEmpty ? '[ empty ]' : value;
   for (final m in members) {
     rows.add(<String>[
       roomLabel(m.roomNumber),
@@ -96,17 +98,21 @@ ExportTable buildOverdueExportTable(OverdueReport report, String bucket) {
       end++;
     }
     if (end - start > 1) {
-      spans.add(
-        ExportCellSpan(row: start, column: 0, rowSpan: end - start),
-      );
+      spans.add(ExportCellSpan(row: start, column: 0, rowSpan: end - start));
       for (var i = start + 1; i < end; i++) {
         rows[i][0] = '';
       }
     }
     start = end;
   }
-  final currentDue = members.fold<double>(0, (sum, m) => sum + m.currentPending);
-  final totalOverdue = members.fold<double>(0, (sum, m) => sum + m.totalOverdue);
+  final currentDue = members.fold<double>(
+    0,
+    (sum, m) => sum + m.currentPending,
+  );
+  final totalOverdue = members.fold<double>(
+    0,
+    (sum, m) => sum + m.totalOverdue,
+  );
 
   return ExportTable(
     title: 'Overdue Report',
@@ -305,12 +311,86 @@ class OverduePageState extends State<OverduePage> {
       roomNumber: m.roomNumber,
       memberId: m.memberId,
       memberName: m.name,
+      memberMobile: m.mobile,
       // Full balance already known from the rooms list: ended-cycle carry-over
       // plus the rent still pending on the current cycle. The drawer fetches
       // the real periods in the background and replaces this snapshot.
       initialDue: m.totalOverdue + m.currentPending,
     );
     if (recorded && mounted) _load();
+  }
+
+  /// WhatsApp reminder for one overdue member: one tap opens their chat with
+  /// the balance, period and due date filled in. Without a usable phone the
+  /// toast offers to open the member page instead.
+  Future<void> _remind(OverdueMember m) async {
+    if (!WhatsAppService.hasValidPhone(m.mobile)) {
+      toastError(
+        context,
+        'Add a 10-digit mobile number to send WhatsApp messages',
+        actionLabel: m.roomId.isEmpty ? null : 'Edit',
+        onAction: m.roomId.isEmpty ? null : () => _openMember(m),
+      );
+      return;
+    }
+    final message = buildRentReminderMessage(
+      tenantName: m.name,
+      roomName: m.roomNumber,
+      rentPeriod: _reminderPeriod(m),
+      pendingAmount: m.totalOverdue + m.currentPending,
+      dueDate: _reminderDueDate(m),
+    );
+    final sent = await WhatsAppService.sendTextMessage(
+      rawPhone: m.mobile,
+      message: message,
+    );
+    // No WhatsApp installed: the share sheet still gets the message out.
+    if (!sent) await WhatsAppService.shareText(message);
+  }
+
+  Future<void> _openMember(OverdueMember m) async {
+    await Navigator.of(context).push(
+      smoothRoute(
+        MemberDetailPage(
+          api: widget.api,
+          memberId: m.memberId,
+          roomId: m.roomId,
+          roomNumber: m.roomNumber,
+        ),
+      ),
+    );
+    if (mounted) _load();
+  }
+
+  /// The overdue span covering every unpaid cycle, e.g. `11 Aug – 10 Nov`.
+  String _reminderPeriod(OverdueMember m) {
+    DateTime? start;
+    DateTime? end;
+    for (final p in m.periods) {
+      if (p.start != null && (start == null || p.start!.isBefore(start))) {
+        start = p.start;
+      }
+      if (p.end != null && (end == null || p.end!.isAfter(end))) {
+        end = p.end;
+      }
+    }
+    return receiptPeriodLabel(
+      start?.toIso8601String() ?? '',
+      end?.toIso8601String() ?? '',
+    );
+  }
+
+  /// The earliest unpaid cycle's end date, which is the most urgent one.
+  String _reminderDueDate(OverdueMember m) {
+    DateTime? earliest;
+    for (final p in m.periods) {
+      if (p.end != null && (earliest == null || p.end!.isBefore(earliest))) {
+        earliest = p.end;
+      }
+    }
+    return earliest == null
+        ? 'As per your rent cycle'
+        : fmtDateMedium(earliest);
   }
 
   @override
@@ -367,8 +447,9 @@ class OverduePageState extends State<OverduePage> {
         children: const [
           EmptyPanel(
             icon: Icons.check_circle_outline,
-            title: 'No overdue rent',
-            body: 'Nothing is past its due date. All clear!',
+            illustration: EmptyAssets.noOverdue,
+            title: 'All Caught Up!',
+            body: 'No overdue rent pending. All tenants have paid on time.',
           ),
         ],
       );
@@ -393,6 +474,7 @@ class OverduePageState extends State<OverduePage> {
                       days: _daysOverdue(m),
                       isAdmin: widget.isAdmin,
                       onRecord: _record,
+                      onRemind: _remind,
                     ),
                   ),
               ],
@@ -408,13 +490,13 @@ class OverduePageState extends State<OverduePage> {
       padding: const EdgeInsets.only(bottom: 12),
       child: SplitSummaryCard(
         left: SplitSummaryFigure(
-          icon: Icons.error_outline,
+          iconAsset: SummaryAssets.overdue,
           value: inr(report.totalOverdue),
           label: 'Total overdue',
           color: AppColors.danger,
         ),
         right: SplitSummaryFigure(
-          icon: Icons.people_outline,
+          iconAsset: SummaryAssets.totalMembers,
           value: '${report.memberCount}',
           label: 'Overdue members',
           color: AppColors.danger,
@@ -445,7 +527,9 @@ class OverduePageState extends State<OverduePage> {
                     color: _bucket == b
                         ? AppColors.danger
                         : AppColors.secondaryText,
-                    fontWeight: _bucket == b ? FontWeight.w700 : FontWeight.w500,
+                    fontWeight: _bucket == b
+                        ? FontWeight.w700
+                        : FontWeight.w500,
                   ),
                   side: BorderSide(
                     color: _bucket == b ? AppColors.danger : AppColors.border,
@@ -465,12 +549,14 @@ class _OverdueCard extends StatefulWidget {
     required this.days,
     required this.isAdmin,
     required this.onRecord,
+    required this.onRemind,
   });
 
   final OverdueMember member;
   final int days;
   final bool isAdmin;
   final Future<void> Function(OverdueMember m, OverduePeriod p) onRecord;
+  final Future<void> Function(OverdueMember m) onRemind;
 
   @override
   State<_OverdueCard> createState() => _OverdueCardState();
@@ -564,7 +650,7 @@ class _OverdueCardState extends State<_OverdueCard> {
                   ),
                 ),
                 Padding(
-                  padding: const EdgeInsets.only(right: 14),
+                  padding: const EdgeInsets.only(right: 4),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -581,6 +667,18 @@ class _OverdueCardState extends State<_OverdueCard> {
                         style: theme.textTheme.titleSmall?.copyWith(
                           fontWeight: FontWeight.w800,
                           color: AppColors.danger,
+                        ),
+                      ),
+                      PressScale(
+                        child: IconButton(
+                          tooltip: _expanded ? 'Hide details' : 'Show details',
+                          visualDensity: VisualDensity.compact,
+                          icon: Icon(
+                            _expanded ? Icons.expand_less : Icons.expand_more,
+                            size: 20,
+                            color: AppColors.secondaryText,
+                          ),
+                          onPressed: _toggle,
                         ),
                       ),
                     ],
@@ -606,16 +704,38 @@ class _OverdueCardState extends State<_OverdueCard> {
                         ),
                       ),
                       PressScale(
-                        child: IconButton(
-                            tooltip:
-                                _expanded ? 'Hide details' : 'Show details',
-                          visualDensity: VisualDensity.compact,
-                          icon: Icon(
-                            _expanded ? Icons.expand_less : Icons.expand_more,
-                            size: 20,
-                            color: AppColors.secondaryText,
+                        child: OutlinedButton(
+                          onPressed: () => widget.onRemind(member),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: AppColors.primary,
+                            side: const BorderSide(color: AppColors.border),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 4,
+                            ),
+                            minimumSize: const Size(54, 58),
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(8),
+                            ),
                           ),
-                          onPressed: _toggle,
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const GlassAsset(
+                                GlassAssets.whatsappShare,
+                                size: 24,
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                'Remind',
+                                style: const TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ],
@@ -627,10 +747,7 @@ class _OverdueCardState extends State<_OverdueCard> {
                     detail('Room', member.roomNumber),
                     if (member.mobile.isNotEmpty)
                       detail('Phone', member.mobile),
-                      detail(
-                        'Days overdue',
-                        '$days day${days == 1 ? '' : 's'}',
-                      ),
+                    detail('Days overdue', '$days day${days == 1 ? '' : 's'}'),
                     const SizedBox(height: 6),
                     for (final p in member.periods)
                       Padding(
@@ -651,8 +768,7 @@ class _OverdueCardState extends State<_OverdueCard> {
                                     '${p.start == null ? '?' : fmtDateShort(p.start!)} – ${p.end == null ? '?' : fmtDateShort(p.end!)}',
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                      style:
-                                          theme.textTheme.bodySmall?.copyWith(
+                                    style: theme.textTheme.bodySmall?.copyWith(
                                       fontWeight: FontWeight.w600,
                                     ),
                                   ),
@@ -664,7 +780,9 @@ class _OverdueCardState extends State<_OverdueCard> {
                                     fontWeight: FontWeight.w700,
                                   ),
                                 ),
-                                if (widget.isAdmin && p.start != null && p.pending > 0)
+                                if (widget.isAdmin &&
+                                    p.start != null &&
+                                    p.pending > 0)
                                   PressScale(
                                     child: TextButton(
                                       onPressed: () =>

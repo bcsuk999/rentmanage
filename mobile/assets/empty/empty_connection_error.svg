@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="180" height="180" viewBox="0 0 180 180" fill="none">
+  <defs>
+    <linearGradient id="cloudGlass" x1="34" y1="42" x2="146" y2="132" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FEF3C7" stop-opacity="0.98"/>
+      <stop offset="55%" stop-color="#FDE68A" stop-opacity="0.72"/>
+      <stop offset="100%" stop-color="#FCD34D" stop-opacity="0.5"/>
+    </linearGradient>
+    <linearGradient id="cloudSheen" x1="48" y1="46" x2="116" y2="96" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.0"/>
+    </linearGradient>
+    <linearGradient id="alertBadgeRed" x1="108" y1="104" x2="148" y2="144" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#EF4444"/>
+      <stop offset="100%" stop-color="#DC2626"/>
+    </linearGradient>
+  </defs>
+  <circle cx="90" cy="92" r="68" fill="#FEF3C7" fill-opacity="0.4"/>
+  <path d="M54 126H128C141.255 126 152 115.255 152 102C152 89.512 142.463 79.254 130.264 78.105C126.382 58.65 109.205 44 88.5 44C66.685 44 48.774 60.296 46.298 81.416C35.875 84.337 28 93.896 28 105.25C28 116.71 37.29 126 48.75 126H54Z" fill="url(#cloudGlass)" stroke="#D97706" stroke-width="3.2" stroke-linejoin="round"/>
+  <path d="M52 84C54 65 70 50 89 50C106 50 120 61 125 77C106 74 82 78 52 90V84Z" fill="url(#cloudSheen)"/>
+  <path d="M74 96C83.5 88.5 96.5 88.5 106 96" stroke="#D97706" stroke-width="3.2" stroke-linecap="round"/>
+  <path d="M81 105C86.2 101 93.8 101 99 105" stroke="#D97706" stroke-width="3.2" stroke-linecap="round"/>
+  <circle cx="90" cy="113" r="2.5" fill="#D97706"/>
+  <path d="M70 116L110 82" stroke="#DC2626" stroke-width="3.4" stroke-linecap="round"/>
+  <circle cx="128" cy="124" r="19" fill="url(#alertBadgeRed)" stroke="#FFFFFF" stroke-width="2.5"/>
+  <path d="M128 115.5V125M128 131H128.01" stroke="#FFFFFF" stroke-width="3.4" stroke-linecap="round"/>
+  <path d="M38 46L40 51L45 53L40 55L38 60L36 55L31 53L36 51L38 46Z" fill="#D97706" fill-opacity="0.6"/>
+  <circle cx="148" cy="60" r="3" fill="#D97706" fill-opacity="0.45"/>
+</svg>

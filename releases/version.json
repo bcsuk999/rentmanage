@@ -1,6 +1,6 @@
 {
-  "version": "1.6.19",
-  "build": 23,
-  "apkUrl": "https://raw.githubusercontent.com/bcsuk999/rentmanage/main/releases/rentmanage-arm64-v1.6.19.apk",
-  "message": "Member photos and Aadhaar documents get a cleaner flow: a pencil badge on the avatar, a dedicated upload page with the Aadhaar number, and a swipeable document viewer. Member photos now appear in room and dashboard lists."
+  "version": "1.6.20",
+  "build": 24,
+  "apkUrl": "https://raw.githubusercontent.com/bcsuk999/rentmanage/main/releases/rentmanage-arm64-v1.6.20.apk",
+  "message": "WhatsApp rent reminders from Overdue, Room and Member details, plus shareable payment receipts (quick text or branded card) after recording a payment or from Payment History. This build also brings the new glass-style UI refresh across the app."
 }

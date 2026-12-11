@@ -1,6 +1,7 @@
 ﻿import 'package:flutter/material.dart';
 
 import 'app_theme.dart';
+import 'glass_asset.dart';
 import 'motion.dart';
 import 'update_service.dart';
 import 'widgets.dart';
@@ -118,35 +119,56 @@ class _AppUpdatePageState extends State<AppUpdatePage> {
     final showLatest = updateAvailable && latestVersion.isNotEmpty;
     final message = status?.update?.message ?? '';
     final notes = _notes(message);
+    final checking = _checking && status == null;
+    final hasError = _error != null && !updateAvailable;
+    final title = checking
+        ? 'Checking for updates…'
+        : updateAvailable
+        ? 'Update available'
+        : hasError
+        ? 'Could not check for updates'
+        : 'You are up to date';
+    final subtitle = checking
+        ? 'Comparing your build with the latest published version.'
+        : updateAvailable
+        ? 'A newer version is ready. Download it to keep everything running smoothly.'
+        : hasError
+        ? _error!
+        : 'You are running the latest version of the app.';
     return SizedBox(
       width: double.infinity,
       child: Card(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         clipBehavior: Clip.antiAlias,
         child: Padding(
-          padding: const EdgeInsets.all(20),
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 18),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              _statusIcon(updateAvailable),
-              const SizedBox(height: 8),
+              _statusIllustration(updateAvailable),
+              const SizedBox(height: 10),
               Text(
-                _checking && status == null
-                    ? 'Checking for updates…'
-                    : updateAvailable
-                        ? 'Update available'
-                        : _error != null
-                            ? _error!
-                            : 'You are up to date',
+                title,
                 textAlign: TextAlign.center,
-                style: TextStyle(
+                style: const TextStyle(
                   color: AppColors.mainText,
-                  fontSize: 15,
-                  fontWeight: FontWeight.w700,
+                  fontSize: 19,
+                  fontWeight: FontWeight.w800,
+                  height: 1.2,
                 ),
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 4),
+              Text(
+                subtitle,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: AppColors.secondaryText,
+                  fontSize: 12.5,
+                  height: 1.35,
+                ),
+              ),
+              const SizedBox(height: 16),
               Wrap(
                 alignment: WrapAlignment.center,
                 crossAxisAlignment: WrapCrossAlignment.center,
@@ -174,85 +196,31 @@ class _AppUpdatePageState extends State<AppUpdatePage> {
               ),
               if (updateAvailable && notes.isNotEmpty) ...[
                 const SizedBox(height: 16),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: AppColors.neutralChip,
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        "WHAT'S NEW",
-                        style: TextStyle(
-                          color: AppColors.secondaryText,
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 1.1,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      ...notes.map(
-                        (line) => Padding(
-                          padding: const EdgeInsets.only(bottom: 6),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Padding(
-                                padding: EdgeInsets.only(top: 6),
-                                child: CircleAvatar(
-                                  radius: 2.5,
-                                  backgroundColor: AppColors.primary,
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  line,
-                                  style: const TextStyle(
-                                    color: AppColors.mainText,
-                                    fontSize: 12,
-                                    height: 1.4,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+                _whatsNew(notes),
               ],
               if (_downloading) ...[
                 const SizedBox(height: 16),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(99),
-                  child: LinearProgressIndicator(
-                    value: _progress?.value,
-                    minHeight: 8,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  '${_downloadSpeed(_progress)} · ${_downloadSize(_progress)}',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    color: AppColors.secondaryText,
-                    fontSize: 10.5,
-                  ),
-                ),
+                _downloadProgress(),
               ],
               if (_lastChecked != null) ...[
                 const SizedBox(height: 14),
-                Text(
-                  'Last checked · ${_checkedAt(_lastChecked!)}',
-                  style: const TextStyle(
-                    color: AppColors.secondaryText,
-                    fontSize: 10.5,
-                  ),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.schedule_rounded,
+                      size: 12,
+                      color: AppColors.secondaryText,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      'Last checked · ${_checkedAt(_lastChecked!)}',
+                      style: const TextStyle(
+                        color: AppColors.secondaryText,
+                        fontSize: 10.5,
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ],
@@ -294,36 +262,148 @@ class _AppUpdatePageState extends State<AppUpdatePage> {
     return '$hour:$minute ${t.hour < 12 ? 'AM' : 'PM'}';
   }
 
-  Widget _statusIcon(bool updateAvailable) {
+  /// Hero mark for the current state: a quiet spinner while checking, the
+  /// connection illustration on failure, and the glass state art otherwise.
+  Widget _statusIllustration(bool updateAvailable) {
     if (_checking && _status == null) {
-      return const Icon(
-        Icons.cloud_sync_outlined,
-        size: 30,
-        color: AppColors.primary,
+      return SizedBox(
+        width: 150,
+        height: 150,
+        child: Center(
+          child: Container(
+            width: 78,
+            height: 78,
+            decoration: const BoxDecoration(
+              shape: BoxShape.circle,
+              color: Color(0xFFF1F0FD),
+            ),
+            child: const Padding(
+              padding: EdgeInsets.all(22),
+              child: CircularProgressIndicator(strokeWidth: 3),
+            ),
+          ),
+        ),
       );
     }
-    if (updateAvailable) {
-      return const Icon(
-        Icons.rocket_launch_outlined,
-        size: 30,
-        color: AppColors.primary,
-      );
+    if (_error != null && !updateAvailable) {
+      return const GlassAsset(EmptyAssets.connectionError, size: 150);
     }
-    if (_error != null) {
-      return const Icon(
-        Icons.info_outline,
-        size: 30,
-        color: AppColors.danger,
-      );
-    }
+    return GlassAsset(
+      updateAvailable ? StateAssets.updateAvailable : StateAssets.appLatest,
+      size: 150,
+    );
+  }
+
+  Widget _whatsNew(List<String> notes) {
     return Container(
-      width: 36,
-      height: 36,
-      decoration: const BoxDecoration(
-        color: AppColors.success,
-        shape: BoxShape.circle,
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
+      decoration: BoxDecoration(
+        color: AppColors.primary.withValues(alpha: 0.06),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.primary.withValues(alpha: 0.12)),
       ),
-      child: const Icon(Icons.check_rounded, size: 22, color: Colors.white),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            "WHAT'S NEW",
+            style: TextStyle(
+              color: AppColors.primary,
+              fontSize: 10.5,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 1.1,
+            ),
+          ),
+          const SizedBox(height: 8),
+          ...notes.map(
+            (line) => Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Padding(
+                    padding: EdgeInsets.only(top: 1),
+                    child: Icon(
+                      Icons.check_circle_rounded,
+                      size: 14,
+                      color: AppColors.primary,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      line,
+                      style: const TextStyle(
+                        color: AppColors.mainText,
+                        fontSize: 12,
+                        height: 1.4,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _downloadProgress() {
+    final percent = ((_progress?.value ?? 0) * 100)
+        .clamp(0, 100)
+        .toStringAsFixed(0);
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.neutralChip,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'Downloading update',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              Text(
+                '$percent%',
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.primary,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(99),
+            child: LinearProgressIndicator(
+              value: _progress?.value,
+              minHeight: 8,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            '${_downloadSpeed(_progress)} · ${_downloadSize(_progress)}',
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              color: AppColors.secondaryText,
+              fontSize: 10.5,
+            ),
+          ),
+        ],
+      ),
     );
   }
 

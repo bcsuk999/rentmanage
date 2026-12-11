@@ -4,9 +4,11 @@ import 'package:flutter/material.dart';
 
 import 'api.dart';
 import 'app_theme.dart';
+import 'glass_asset.dart';
 import 'motion.dart';
 import 'payment_allocation.dart';
-import 'payment_history_page.dart';
+import 'receipt_card_widget.dart';
+import 'receipt_formatter.dart';
 import 'selection_sheet.dart';
 import 'status_colors.dart';
 import 'success_page.dart';
@@ -22,6 +24,7 @@ class PaymentMemberPreset {
     required this.id,
     required this.name,
     required this.due,
+    this.mobile = '',
   });
 
   final String id;
@@ -29,6 +32,10 @@ class PaymentMemberPreset {
 
   /// Full balance: this cycle plus anything carried over.
   final double due;
+
+  /// Saved 10-digit mobile, so the receipt after a payment can open the
+  /// tenant's WhatsApp chat without another member request.
+  final String mobile;
 }
 
 /// Global record-payment drawer. Open it from anywhere: with no presets it
@@ -42,6 +49,7 @@ class PaymentDrawer extends StatefulWidget {
     this.roomNumber,
     this.memberId,
     this.memberName,
+    this.memberMobile,
     this.periodId,
     this.initialMembers,
     this.initialDue,
@@ -53,6 +61,9 @@ class PaymentDrawer extends StatefulWidget {
   final String? roomNumber;
   final String? memberId;
   final String? memberName;
+
+  /// The member's saved mobile, used to send the receipt on WhatsApp.
+  final String? memberMobile;
   final String? periodId;
 
   /// Members and their full balances already fetched by the caller, so the
@@ -92,6 +103,7 @@ class _PaymentDrawerState extends State<PaymentDrawer> {
   String? _roomId;
   String? _memberId;
   String _memberName = '';
+  String _memberMobile = '';
   String? _periodId;
   String? _presetPeriodId;
 
@@ -109,6 +121,7 @@ class _PaymentDrawerState extends State<PaymentDrawer> {
     _roomId = widget.roomId;
     _memberId = widget.memberId;
     _memberName = widget.memberName ?? '';
+    _memberMobile = widget.memberMobile ?? '';
     _presetPeriodId = widget.periodId;
 
     final presets = widget.initialMembers;
@@ -119,6 +132,15 @@ class _PaymentDrawerState extends State<PaymentDrawer> {
         final first = owed.isNotEmpty ? owed.first : presets.first;
         _memberId = first.id;
         _memberName = first.name;
+        _memberMobile = first.mobile;
+      }
+      if (_memberMobile.isEmpty) {
+        for (final m in presets) {
+          if (m.id == _memberId) {
+            _memberMobile = m.mobile;
+            break;
+          }
+        }
       }
     }
 
@@ -245,6 +267,7 @@ class _PaymentDrawerState extends State<PaymentDrawer> {
       _roomId = roomId;
       _memberId = null;
       _memberName = '';
+      _memberMobile = '';
       _members = const [];
       _periodId = null;
       _periods = const [];
@@ -270,6 +293,7 @@ class _PaymentDrawerState extends State<PaymentDrawer> {
             id: row.memberId,
             name: row.name,
             due: row.totalDue,
+            mobile: row.mobile,
           ),
       ];
       final owed = members.where((m) => m.due > 0);
@@ -281,10 +305,12 @@ class _PaymentDrawerState extends State<PaymentDrawer> {
           _error = 'No active members in this room.';
           _memberId = null;
           _memberName = '';
+          _memberMobile = '';
           _dueLoading = false;
         } else {
           _memberId = first.id;
           _memberName = first.name;
+          _memberMobile = first.mobile;
         }
       });
       if (first != null) await _loadPeriods();
@@ -317,6 +343,7 @@ class _PaymentDrawerState extends State<PaymentDrawer> {
     setState(() {
       _memberId = memberId;
       _memberName = preset?.name ?? '';
+      _memberMobile = preset?.mobile ?? '';
       _periodId = null;
       _periods = const [];
       _periodsProvisional = false;
@@ -527,6 +554,10 @@ class _PaymentDrawerState extends State<PaymentDrawer> {
           SelectionOption(
             value: method,
             label: method,
+            leadingWidget: const GlassAsset(
+              GlassAssets.receiptRupee,
+              size: 20,
+            ),
             selected: method == _method,
           ),
       ],
@@ -629,7 +660,7 @@ class _PaymentDrawerState extends State<PaymentDrawer> {
       _error = null;
     });
     try {
-      await widget.api.recordPayment(
+      final response = await widget.api.recordPayment(
         rentPeriodId: period.id,
         amount: _amount.text.trim(),
         paymentDate: paymentDate,
@@ -637,15 +668,44 @@ class _PaymentDrawerState extends State<PaymentDrawer> {
         notes: _notes.text.trim(),
       );
       if (!mounted) return;
+      final payment = response['payment'];
+      final paymentJson = payment is Map
+          ? payment.cast<String, dynamic>()
+          : const <String, dynamic>{};
+      final paymentId = '${paymentJson['_id'] ?? ''}';
+      // The saved payment carries the allocation ledger, so the fresh receipt
+      // shows where the money went instead of the cycle it was paid against.
+      final paidAllocations = <PaymentAllocation>[
+        for (final e in (paymentJson['allocations'] as List? ?? []))
+          if (e is Map) PaymentAllocation.fromJson(e.cast<String, dynamic>()),
+      ];
       setState(() {
         _saved = _SavedPayment(
           amount: amount,
           memberName: _memberName,
           method: _method,
           date: paymentDate,
-          roomNumber: widget.roomNumber,
-          memberId: _memberId,
-          roomId: _roomId,
+          mobile: _memberMobile,
+          // Same fields as ReceiptData.fromPayment, so this receipt matches
+          // the one re-shared later from the Payment Records page.
+          receipt: ReceiptData(
+            receiptNumber: receiptNumberFor(paymentId, paymentDate),
+            tenantName: _memberName,
+            roomName: widget.roomNumber ?? 'Room',
+            amountPaid: amount,
+            paymentMode: _method,
+            paymentDate: receiptStamp(
+              paymentDate,
+              '${paymentJson['createdAt'] ?? ''}',
+            ),
+            note: _notes.text.trim(),
+            allocations: receiptAllocationsFor(
+              amount: amount,
+              allocations: paidAllocations,
+              allocOverdue: (paymentJson['allocOverdue'] as num?)?.toDouble(),
+              allocCurrent: (paymentJson['allocCurrent'] as num?)?.toDouble(),
+            ),
+          ),
         );
       });
     } on ApiException catch (e) {
@@ -666,26 +726,6 @@ class _PaymentDrawerState extends State<PaymentDrawer> {
       _notes.clear();
       _error = null;
     });
-  }
-
-  /// Shows the saved record in context, then closes the drawer on the way out
-  /// so the caller refreshes its totals.
-  Future<void> _viewHistory() async {
-    final saved = _saved;
-    if (saved == null) return;
-    await Navigator.of(context).push(
-      smoothRoute(
-        PaymentHistoryPage(
-          api: widget.api,
-          isAdmin: true,
-          memberId: saved.memberId,
-          memberName: saved.memberName,
-          roomId: saved.roomId,
-          roomNumber: saved.roomNumber,
-        ),
-      ),
-    );
-    if (mounted) Navigator.of(context).pop(true);
   }
 
   @override
@@ -722,15 +762,18 @@ class _PaymentDrawerState extends State<PaymentDrawer> {
         onBack: () => Navigator.of(context).pop(true),
         actions: [
           SuccessAction(
-            label: 'View history',
-            icon: Icons.history,
-            style: SuccessActionStyle.outlined,
-            onPressed: _viewHistory,
+            label: 'Share receipt',
+            iconWidget: const GlassAsset(
+              GlassAssets.whatsappShare,
+              size: 20,
+            ),
+            style: SuccessActionStyle.filled,
+            onPressed: () => sharePaymentReceipt(context, data: saved.receipt),
           ),
           SuccessAction(
             label: 'Record another',
             icon: Icons.add_task,
-            style: SuccessActionStyle.filled,
+            style: SuccessActionStyle.outlined,
             onPressed: _recordAnother,
           ),
         ],
@@ -1093,6 +1136,7 @@ Future<bool> showPaymentDrawer(
   String? roomNumber,
   String? memberId,
   String? memberName,
+  String? memberMobile,
   String? periodId,
   List<PaymentMemberPreset>? initialMembers,
   double? initialDue,
@@ -1106,6 +1150,7 @@ Future<bool> showPaymentDrawer(
         roomNumber: roomNumber,
         memberId: memberId,
         memberName: memberName,
+        memberMobile: memberMobile,
         periodId: periodId,
         initialMembers: initialMembers,
         initialDue: initialDue,
@@ -1125,16 +1170,18 @@ class _SavedPayment {
     required this.memberName,
     required this.method,
     required this.date,
-    required this.roomNumber,
-    required this.memberId,
-    required this.roomId,
+    required this.mobile,
+    required this.receipt,
   });
 
   final double amount;
   final String memberName;
   final String method;
   final String date;
-  final String? roomNumber;
-  final String? memberId;
-  final String? roomId;
+
+  /// Saved phone for the receipt's WhatsApp chat, or empty when unknown.
+  final String mobile;
+
+  /// Snapshot printed by the receipt share flows.
+  final ReceiptData receipt;
 }

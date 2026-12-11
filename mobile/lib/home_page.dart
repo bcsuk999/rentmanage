@@ -5,6 +5,7 @@ import 'app_theme.dart';
 import 'app_update_page.dart';
 import 'change_password_page.dart';
 import 'export_service.dart';
+import 'glass_asset.dart';
 import 'member_detail_page.dart';
 import 'member_form_page.dart';
 import 'motion.dart';
@@ -251,12 +252,6 @@ class _HomePageState extends State<HomePage>
 
   /// True while the box holds a term, which is what narrows the list.
   bool get _filtered => _search.text.trim().isNotEmpty;
-
-  /// True when the landlord has any overdue rent to chase, used for the red
-  /// dot on the header bell.
-  bool get _hasOverdue =>
-      (_summary?.overdue ?? 0) > 0 ||
-      (_overdueReport?.totalOverdue ?? 0) > 0;
 
   @override
   void initState() {
@@ -842,49 +837,29 @@ class _HomePageState extends State<HomePage>
       }, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 20)),
       actions: tab == 0 || tab == 1
           ? [
-              if (tab == 0) ...[
+              if (tab == 0)
                 PressScale(
-                  child: Stack(
-                    clipBehavior: Clip.none,
-                    children: [
-                      IconButton(
-                        tooltip: 'Overdue dues',
-                        icon: const Icon(Icons.notifications_outlined),
-                        onPressed: () => _goToTab(1),
-                      ),
-                      if (_hasOverdue)
-                        Positioned(
-                          top: 10,
-                          right: 10,
-                          child: Container(
-                            width: 9,
-                            height: 9,
-                            decoration: BoxDecoration(
-                              color: AppColors.danger,
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                color: AppColors.card,
-                                width: 1.5,
-                              ),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 4),
-              ],
-              if (tab == 1)
-                Padding(
-                  padding: const EdgeInsets.only(right: 12),
-                  child: PressScale(
-                    child: IconButton(
-                      tooltip: 'Export',
-                      icon: const Icon(Icons.file_download_outlined),
-                      onPressed: () => _exportTab(tab),
+                  child: IconButton(
+                    tooltip: 'Overdue dues',
+                    icon: const GlassAsset(
+                      GlassAssets.overdueAlert,
+                      size: 35,
                     ),
+                    onPressed: () => _goToTab(1),
                   ),
                 ),
+              if (tab == 1)
+                PressScale(
+                  child: IconButton(
+                    tooltip: 'Export',
+                    icon: const GlassAsset(
+                      ActionAssets.homeDownload,
+                      size: 35,
+                    ),
+                    onPressed: () => _exportTab(tab),
+                  ),
+                ),
+              const SizedBox(width: 4),
             ]
           : null,
     );
@@ -1004,19 +979,19 @@ class _HomePageState extends State<HomePage>
       children: [
         SplitSummaryCard(
           left: SplitSummaryFigure(
-            icon: Icons.wallet_outlined,
+            iconAsset: SummaryAssets.collected,
             value: inr(s.collected),
             label: 'Collected',
             color: AppColors.success,
           ),
           right: SplitSummaryFigure(
-            icon: Icons.schedule_outlined,
+            iconAsset: SummaryAssets.due,
             value: inr(s.due),
             label: 'Due',
             color: AppColors.warning,
           ),
           third: SplitSummaryFigure(
-            icon: Icons.error_outline,
+            iconAsset: SummaryAssets.overdue,
             value: inr(s.overdue),
             label: 'Overdue',
             color: AppColors.danger,
@@ -1025,19 +1000,19 @@ class _HomePageState extends State<HomePage>
         const SizedBox(height: 10),
         SplitSummaryCard(
           left: SplitSummaryFigure(
-            icon: Icons.receipt_long_outlined,
+            iconAsset: SummaryAssets.expense,
             value: inr(s.expense),
             label: 'Expenses',
             color: AppColors.secondaryText,
           ),
           right: SplitSummaryFigure(
-            icon: Icons.meeting_room_outlined,
+            iconAsset: SummaryAssets.totalRooms,
             value: '${s.totalRooms}',
             label: 'Total rooms',
             color: AppColors.primary,
           ),
           third: SplitSummaryFigure(
-            icon: Icons.people_outline,
+            iconAsset: SummaryAssets.totalMembers,
             value: '${s.totalMembers}',
             label: 'Total members',
             color: AppColors.primary,
@@ -1094,11 +1069,7 @@ class _HomePageState extends State<HomePage>
                 width: 38,
                 child: Tooltip(
                   message: 'Export',
-                  child: Icon(
-                    Icons.file_download_outlined,
-                    color: AppColors.primary,
-                    size: 20,
-                  ),
+                  child: GlassAsset(ActionAssets.homeDownload, size: 24),
                 ),
               ),
             ),
@@ -1134,29 +1105,17 @@ class _HomePageState extends State<HomePage>
   Widget _searchResults(BuildContext context, List<SearchHit> hits) {
     final theme = Theme.of(context);
     if (hits.isEmpty) {
-      return Card(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 28),
-          child: Column(
-            children: [
-              Icon(Icons.search_off, size: 34, color: AppColors.secondaryText),
-              const SizedBox(height: 10),
-              Text(
-                'No matches for "$_term"',
-                textAlign: TextAlign.center,
-                style: theme.textTheme.titleSmall,
-              ),
-              const SizedBox(height: 6),
-              Text(
-                'Try a room name, a member name, or part of a mobile number.',
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: AppColors.secondaryText,
-                ),
-              ),
-            ],
-          ),
-        ),
+      return EmptyPanel(
+        icon: Icons.search_off_outlined,
+        illustration: EmptyAssets.noSearch,
+        title: 'No Matching Results',
+        body:
+            'Try clearing your filters or searching with a different name or room number.',
+        actionLabel: 'Clear Search',
+        onAction: () {
+          _search.clear();
+          _runSearch('');
+        },
       );
     }
     return Column(
@@ -1208,9 +1167,11 @@ class _HomePageState extends State<HomePage>
     if (_filtered) {
       return EmptyPanel(
         icon: Icons.search_off_outlined,
-        title: 'No matches',
-        body: 'Try a different search term.',
-        actionLabel: 'Clear search',
+        illustration: EmptyAssets.noSearch,
+        title: 'No Matching Results',
+        body:
+            'Try clearing your filters or searching with a different name or room number.',
+        actionLabel: 'Clear Search',
         onAction: () {
           _search.clear();
           _runSearch('');
@@ -1219,8 +1180,9 @@ class _HomePageState extends State<HomePage>
     }
     return EmptyPanel(
       icon: Icons.meeting_room_outlined,
-      title: 'No rooms yet',
-      body: 'Start by adding your first room to manage rent and members.',
+      illustration: EmptyAssets.noRooms,
+      title: 'Add Your First Room',
+      body: 'Create a room to add tenants and track monthly rent.',
       actionLabel: _isAdmin ? 'Add Room' : null,
       onAction: _isAdmin ? _showAddRoom : null,
     );
@@ -1244,18 +1206,10 @@ class _HomePageState extends State<HomePage>
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      CircleAvatar(
-                        radius: 26,
-                        backgroundColor: AppColors.primary.withValues(
-                          alpha: 0.12,
-                        ),
-                        child: Text(
-                          name.isEmpty ? '?' : name[0].toUpperCase(),
-                          style: theme.textTheme.headlineSmall?.copyWith(
-                            color: AppColors.primary,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
+                      GlassInitialAvatar(
+                        name: name,
+                        size: 52,
+                        isLandlord: true,
                       ),
                       const SizedBox(width: 14),
                       Expanded(
@@ -1433,7 +1387,7 @@ class _SearchButton extends StatelessWidget {
               width: 38,
               child: Tooltip(
                 message: 'Search',
-                child: Icon(Icons.search, color: AppColors.primary, size: 20),
+                child: GlassAsset(ActionAssets.homeSearch, size: 24),
               ),
             ),
           ),
@@ -1528,37 +1482,49 @@ class _RoomCard extends StatelessWidget {
                       children: [
                         if (room.members.isEmpty)
                           Padding(
-                            padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+                            padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
                             child: Center(
-                              child: PressScale(
-                                enabled: onAddMember != null,
-                                child: OutlinedButton.icon(
-                                  onPressed: onAddMember,
-                                  style: OutlinedButton.styleFrom(
-                                    foregroundColor: AppColors.primary,
-                                    backgroundColor: AppColors.card,
-                                    side: const BorderSide(
-                                      color: AppColors.border,
-                                    ),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(10),
-                                    ),
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 12,
-                                      vertical: 8,
-                                    ),
-                                    visualDensity: VisualDensity.compact,
-                                    textStyle: const TextStyle(
-                                      fontSize: 12.5,
-                                      fontWeight: FontWeight.w700,
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const GlassAsset(
+                                    EmptyAssets.noMembers,
+                                    size: 72,
+                                  ),
+                                  const SizedBox(height: 6),
+                                  PressScale(
+                                    enabled: onAddMember != null,
+                                    child: OutlinedButton.icon(
+                                      onPressed: onAddMember,
+                                      style: OutlinedButton.styleFrom(
+                                        foregroundColor: AppColors.primary,
+                                        backgroundColor: AppColors.card,
+                                        side: const BorderSide(
+                                          color: AppColors.border,
+                                        ),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(
+                                            10,
+                                          ),
+                                        ),
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 12,
+                                          vertical: 8,
+                                        ),
+                                        visualDensity: VisualDensity.compact,
+                                        textStyle: const TextStyle(
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                      icon: const Icon(
+                                        Icons.person_add_alt_1_outlined,
+                                        size: 16,
+                                      ),
+                                      label: const Text('Add member'),
                                     ),
                                   ),
-                                  icon: const Icon(
-                                    Icons.person_add_alt_1_outlined,
-                                    size: 16,
-                                  ),
-                                  label: const Text('Add member'),
-                                ),
+                                ],
                               ),
                             ),
                           )
@@ -1574,6 +1540,7 @@ class _RoomCard extends StatelessWidget {
                               // carry-over belongs in the amount too.
                               pending: room.members[i].totalDue,
                               dueDate: room.members[i].dueDate,
+                              showPendingTick: false,
                             ),
                             if (i < room.members.length - 1)
                               const Divider(
@@ -1733,20 +1700,7 @@ class _MemberHitCard extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    CircleAvatar(
-                      radius: 17,
-                      backgroundColor: vacated
-                          ? AppColors.neutralChip
-                          : memberStatusSoft(hit.cycleStatus),
-                      child: Text(
-                        hit.name.isEmpty ? '?' : hit.name[0].toUpperCase(),
-                        style: TextStyle(
-                          color: color,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 14,
-                        ),
-                      ),
-                    ),
+                    GlassInitialAvatar(name: hit.name, size: 34),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Column(
@@ -1981,6 +1935,8 @@ class _AddRoomPageState extends State<_AddRoomPage> {
       return SuccessScreen(
         title: 'Room added successfully',
         message: 'Room ${created.roomNumber} is ready to use.',
+        heroAsset: GlassAssets.roomKey,
+        heroSize: 40,
         detailsTitle: 'Room details',
         nextStep:
             'Add a member to start tracking rent, or open the room to review it any time.',
@@ -2232,8 +2188,8 @@ class _AddRoomFab extends StatelessWidget {
   }
 }
 
-/// Bottom navigation with a sliding indicator pill and cross-fading icons,
-/// so switching tabs reads as one continuous motion.
+/// Bottom navigation with cross-fading icons, so switching tabs reads as one
+/// continuous motion.
 class _AnimatedBottomNavBar extends StatelessWidget {
   const _AnimatedBottomNavBar({required this.index, required this.onSelected});
 
@@ -2241,10 +2197,10 @@ class _AnimatedBottomNavBar extends StatelessWidget {
   final ValueChanged<int> onSelected;
 
   static const _labels = <String>['Rooms', 'Overdue', 'Account'];
-  static const _icons = <(IconData, IconData)>[
-    (Icons.meeting_room_outlined, Icons.meeting_room),
-    (Icons.event_busy_outlined, Icons.event_busy),
-    (Icons.person_outline, Icons.person),
+  static const _icons = <(String, String)>[
+    (NavAssets.roomsInactive, NavAssets.roomsActive),
+    (NavAssets.overdueInactive, NavAssets.overdueActive),
+    (NavAssets.accountInactive, NavAssets.accountActive),
   ];
 
   @override
@@ -2256,47 +2212,19 @@ class _AnimatedBottomNavBar extends StatelessWidget {
         border: Border(top: BorderSide(color: AppColors.border)),
       ),
       padding: EdgeInsets.only(top: 8, bottom: 8 + bottomInset),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          const pillWidth = 58.0;
-          const pillHeight = 30.0;
-          final slot = constraints.maxWidth / _labels.length;
-          return Stack(
-            alignment: Alignment.topCenter,
-            children: [
-              // Travels between slots instead of jumping, and lands exactly as
-              // the page content finishes sliding in.
-              AnimatedPositioned(
-                duration: MotionDuration.fast,
-                curve: MotionCurve.smoothOut,
-                top: 0,
-                left: slot * index + (slot - pillWidth) / 2,
-                width: pillWidth,
-                height: pillHeight,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: AppColors.primary.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                ),
+      child: Row(
+        children: [
+          for (var i = 0; i < _labels.length; i++)
+            Expanded(
+              child: _NavItem(
+                iconAsset: _icons[i].$1,
+                selectedIconAsset: _icons[i].$2,
+                label: _labels[i],
+                selected: index == i,
+                onTap: () => onSelected(i),
               ),
-              Row(
-                children: [
-                  for (var i = 0; i < _labels.length; i++)
-                    Expanded(
-                      child: _NavItem(
-                        icon: _icons[i].$1,
-                        selectedIcon: _icons[i].$2,
-                        label: _labels[i],
-                        selected: index == i,
-                        onTap: () => onSelected(i),
-                      ),
-                    ),
-                ],
-              ),
-            ],
-          );
-        },
+            ),
+        ],
       ),
     );
   }
@@ -2304,15 +2232,15 @@ class _AnimatedBottomNavBar extends StatelessWidget {
 
 class _NavItem extends StatelessWidget {
   const _NavItem({
-    required this.icon,
-    required this.selectedIcon,
+    required this.iconAsset,
+    required this.selectedIconAsset,
     required this.label,
     required this.selected,
     required this.onTap,
   });
 
-  final IconData icon;
-  final IconData selectedIcon;
+  final String iconAsset;
+  final String selectedIconAsset;
   final String label;
   final bool selected;
   final VoidCallback onTap;
@@ -2328,7 +2256,7 @@ class _NavItem extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             SizedBox(
-              height: 30,
+              height: 40,
               child: Center(
                 child: AnimatedSwitcher(
                   duration: MotionDuration.quick,
@@ -2338,11 +2266,10 @@ class _NavItem extends StatelessWidget {
                     scale: animation,
                     child: FadeTransition(opacity: animation, child: child),
                   ),
-                  child: Icon(
-                    selected ? selectedIcon : icon,
+                  child: GlassAsset(
+                    selected ? selectedIconAsset : iconAsset,
                     key: ValueKey(selected),
-                    size: 22,
-                    color: color,
+                    size: selected ? 36 : 40,
                   ),
                 ),
               ),

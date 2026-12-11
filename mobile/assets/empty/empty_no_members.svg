@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="180" height="180" viewBox="0 0 180 180" fill="none">
+  <defs>
+    <linearGradient id="memberCard" x1="38" y1="30" x2="142" y2="150" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#EEF2FF" stop-opacity="0.98"/>
+      <stop offset="55%" stop-color="#E0E7FF" stop-opacity="0.72"/>
+      <stop offset="100%" stop-color="#C7D2FE" stop-opacity="0.5"/>
+    </linearGradient>
+    <linearGradient id="memberSheen" x1="46" y1="34" x2="118" y2="96" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.0"/>
+    </linearGradient>
+    <linearGradient id="plusAmber" x1="112" y1="108" x2="150" y2="146" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FEF3C7"/>
+      <stop offset="100%" stop-color="#FDE68A"/>
+    </linearGradient>
+  </defs>
+  <circle cx="90" cy="92" r="68" fill="#FEF3C7" fill-opacity="0.4"/>
+  <rect x="40" y="34" width="100" height="112" rx="22" fill="url(#memberCard)" stroke="#635BDB" stroke-width="3.2"/>
+  <rect x="44" y="38" width="92" height="104" rx="18" stroke="#FFFFFF" stroke-opacity="0.85" stroke-width="2"/>
+  <path d="M44 52C44 44.268 50.268 38 58 38H122C129.732 38 136 44.268 136 52V78C112 72 82 76 44 88V52Z" fill="url(#memberSheen)"/>
+  <circle cx="90" cy="74" r="16" fill="#FFFFFF" fill-opacity="0.7" stroke="#635BDB" stroke-width="2.8" stroke-dasharray="4 4"/>
+  <path d="M64 118C64 104.5 75.5 96 90 96C104.5 96 116 104.5 116 118" fill="#FFFFFF" fill-opacity="0.7" stroke="#635BDB" stroke-width="2.8" stroke-linecap="round" stroke-dasharray="4 4"/>
+  <circle cx="130" cy="126" r="19" fill="url(#plusAmber)" stroke="#D97706" stroke-width="3"/>
+  <path d="M130 118.5V133.5M122.5 126H137.5" stroke="#D97706" stroke-width="3.4" stroke-linecap="round"/>
+  <path d="M148 44L150 49L155 51L150 53L148 58L146 53L141 51L146 49L148 44Z" fill="#D97706" fill-opacity="0.65"/>
+  <circle cx="30" cy="72" r="3" fill="#635BDB" fill-opacity="0.45"/>
+</svg>

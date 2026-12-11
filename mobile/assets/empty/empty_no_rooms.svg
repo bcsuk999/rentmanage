@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="180" height="180" viewBox="0 0 180 180" fill="none">
+  <defs>
+    <linearGradient id="houseGlass" x1="36" y1="32" x2="144" y2="148" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#EEF2FF" stop-opacity="0.98"/>
+      <stop offset="55%" stop-color="#E0E7FF" stop-opacity="0.72"/>
+      <stop offset="100%" stop-color="#C7D2FE" stop-opacity="0.5"/>
+    </linearGradient>
+    <linearGradient id="houseSheen" x1="48" y1="38" x2="112" y2="96" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.0"/>
+    </linearGradient>
+    <linearGradient id="keyAmber" x1="100" y1="102" x2="146" y2="148" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FEF3C7"/>
+      <stop offset="100%" stop-color="#FDE68A"/>
+    </linearGradient>
+  </defs>
+  <circle cx="90" cy="92" r="68" fill="#EEF2FF" fill-opacity="0.5"/>
+  <rect x="24" y="102" width="44" height="42" rx="6" fill="#FFFFFF" stroke="#635BDB" stroke-opacity="0.45" stroke-width="2" stroke-dasharray="4 4"/>
+  <path d="M24 122H68M46 102V144" stroke="#635BDB" stroke-opacity="0.35" stroke-width="1.8" stroke-dasharray="3 3"/>
+  <path d="M46 76V142H134V76" fill="url(#houseGlass)" stroke="#635BDB" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M34 82L90 36L146 82" stroke="#635BDB" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M52 78L90 46L128 78V102C108 96 86 98 52 108V78Z" fill="url(#houseSheen)"/>
+  <path d="M77 142V106C77 101.582 80.5817 98 85 98H95C99.4183 98 103 101.582 103 106V142" fill="#C7D2FE" stroke="#635BDB" stroke-width="3"/>
+  <circle cx="96" cy="121" r="2.2" fill="#635BDB"/>
+  <g transform="rotate(-38 126 124)">
+    <circle cx="136" cy="114" r="13" fill="url(#keyAmber)" stroke="#635BDB" stroke-width="3"/>
+    <circle cx="136" cy="114" r="5" fill="#FFFFFF" stroke="#635BDB" stroke-width="2.2"/>
+    <path d="M123 114H96V122M105 114V121" stroke="#635BDB" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <path d="M142 36L144 41L149 43L144 45L142 50L140 45L135 43L140 41L142 36Z" fill="#635BDB" fill-opacity="0.55"/>
+  <circle cx="36" cy="54" r="3" fill="#635BDB" fill-opacity="0.45"/>
+</svg>

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:lottie/lottie.dart';
 
 import 'app_theme.dart';
+import 'glass_asset.dart';
 import 'motion.dart';
 
 /// A single label/value row on a success screen.
@@ -20,18 +20,23 @@ enum SuccessActionStyle { filled, outlined, text }
 class SuccessAction {
   const SuccessAction({
     required this.label,
-    required this.icon,
+    this.icon,
+    this.iconWidget,
     required this.onPressed,
     this.style = SuccessActionStyle.outlined,
-  });
+  }) : assert(icon != null || iconWidget != null);
 
   final String label;
-  final IconData icon;
+  final IconData? icon;
+
+  /// Optional custom leading widget, such as the WhatsApp brand logo, that
+  /// replaces [icon] when present.
+  final Widget? iconWidget;
   final VoidCallback onPressed;
   final SuccessActionStyle style;
 }
 
-/// Compact confirmation layout: the Lottie check plays first, then the outcome,
+/// Compact confirmation layout: the glass check sits first, then the outcome,
 /// a one-line next step and the details card fade in. Everything is sized to
 /// stay within the viewport; no scrolling on a normal phone screen.
 class SuccessView extends StatelessWidget {
@@ -42,7 +47,8 @@ class SuccessView extends StatelessWidget {
     required this.details,
     this.detailsTitle = 'Details',
     this.nextStep,
-    this.animationAsset = 'assets/success.json',
+    this.heroAsset = GlassAssets.successTick,
+    this.heroSize = 72,
   });
 
   final String title;
@@ -50,19 +56,17 @@ class SuccessView extends StatelessWidget {
   final List<SuccessDetail> details;
   final String detailsTitle;
   final String? nextStep;
-  final String animationAsset;
+
+  /// Confirmation mark. Every screen uses the glass success tick; the Add Room
+  /// screen swaps in the glass room key.
+  final String heroAsset;
+  final double heroSize;
 
   @override
   Widget build(BuildContext context) {
-    final reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-    // The panel is centred above the sticky action bar, so size the animation
-    // from the screen height instead of an unbounded scroll viewport.
+    // The panel is centred above the sticky action bar, so measure the space
+    // that is actually left instead of an unbounded scroll viewport.
     final available = MediaQuery.sizeOf(context).height - 150;
-    final animationSize = available < 430
-        ? 76.0
-        : available < 540
-        ? 96.0
-        : 116.0;
     final showNext = nextStep != null && available >= 470;
 
     return Column(
@@ -73,11 +77,7 @@ class SuccessView extends StatelessWidget {
           child: Semantics(
             label: 'Success',
             container: true,
-            child: _SuccessAnimation(
-              asset: animationAsset,
-              reduceMotion: reduceMotion,
-              size: animationSize,
-            ),
+            child: GlassAsset(heroAsset, size: heroSize),
           ),
         ),
         const SizedBox(height: 6),
@@ -219,38 +219,6 @@ class SuccessView extends StatelessWidget {
   }
 }
 
-class _SuccessAnimation extends StatelessWidget {
-  const _SuccessAnimation({
-    required this.asset,
-    required this.reduceMotion,
-    required this.size,
-  });
-
-  final String asset;
-  final bool reduceMotion;
-  final double size;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: AppColors.successSoft.withValues(alpha: 0.5),
-      ),
-      alignment: Alignment.center,
-      child: reduceMotion
-          ? Icon(
-              Icons.check_circle_rounded,
-              size: size * 0.62,
-              color: AppColors.success,
-            )
-          : Lottie.asset(asset, fit: BoxFit.contain, repeat: false),
-    );
-  }
-}
-
 /// All actions sit in one compact row at the bottom: the primary gets a
 /// slightly wider share, then the outlined and text actions.
 class SuccessActions extends StatelessWidget {
@@ -312,6 +280,8 @@ class SuccessScreen extends StatelessWidget {
     required this.onBack,
     this.detailsTitle = 'Details',
     this.nextStep,
+    this.heroAsset = GlassAssets.successTick,
+    this.heroSize = 72,
   });
 
   final String title;
@@ -321,6 +291,8 @@ class SuccessScreen extends StatelessWidget {
   final VoidCallback onBack;
   final String detailsTitle;
   final String? nextStep;
+  final String heroAsset;
+  final double heroSize;
 
   @override
   Widget build(BuildContext context) {
@@ -364,6 +336,8 @@ class SuccessScreen extends StatelessWidget {
                             details: details,
                             detailsTitle: detailsTitle,
                             nextStep: nextStep,
+                            heroAsset: heroAsset,
+                            heroSize: heroSize,
                           ),
                         ),
                       ),
@@ -421,6 +395,9 @@ class _SuccessButton extends StatelessWidget {
 
   final SuccessAction action;
 
+  Widget _icon(double size) =>
+      action.iconWidget ?? Icon(action.icon, size: size);
+
   @override
   Widget build(BuildContext context) {
     switch (action.style) {
@@ -428,7 +405,7 @@ class _SuccessButton extends StatelessWidget {
         return PressScale(
           child: FilledButton.icon(
             onPressed: action.onPressed,
-            icon: Icon(action.icon, size: 15),
+            icon: _icon(15),
             label: Text(
               action.label,
               overflow: TextOverflow.ellipsis,
@@ -446,7 +423,7 @@ class _SuccessButton extends StatelessWidget {
         return PressScale(
           child: OutlinedButton.icon(
             onPressed: action.onPressed,
-            icon: Icon(action.icon, size: 15),
+            icon: _icon(15),
             label: Text(
               action.label,
               overflow: TextOverflow.ellipsis,
@@ -470,7 +447,7 @@ class _SuccessButton extends StatelessWidget {
         return PressScale(
           child: TextButton.icon(
             onPressed: action.onPressed,
-            icon: Icon(action.icon, size: 14),
+            icon: _icon(14),
             label: Text(
               action.label,
               overflow: TextOverflow.ellipsis,

@@ -3,6 +3,7 @@ import 'package:image_picker/image_picker.dart';
 
 import 'api.dart';
 import 'app_theme.dart';
+import 'glass_asset.dart';
 import 'member_document_preview_page.dart';
 import 'member_document_upload_page.dart';
 import 'member_document_view_page.dart';
@@ -11,9 +12,11 @@ import 'member_image_utils.dart';
 import 'motion.dart';
 import 'payment_drawer.dart';
 import 'payment_history_page.dart';
+import 'receipt_formatter.dart';
 import 'status_colors.dart';
 import 'vacate_member_page.dart';
 import 'waive_member_page.dart';
+import 'whatsapp_service.dart';
 import 'widgets.dart';
 
 /// Member details: profile, rent facts, action buttons and payment records.
@@ -131,6 +134,7 @@ class _MemberDetailPageState extends State<MemberDetailPage> {
       roomNumber: widget.roomNumber,
       memberId: profile.id,
       memberName: profile.name,
+      memberMobile: profile.mobile,
       periodId: profile.current?.id,
       // The member endpoint has already been fetched for this page, so the
       // drawer can open with real periods and the full outstanding balance.
@@ -141,6 +145,47 @@ class _MemberDetailPageState extends State<MemberDetailPage> {
       _reload();
       await _paymentsKey.currentState?.reload();
     }
+  }
+
+  /// Whether the active member's period summary warrants a rent reminder:
+  /// anything still owed on a started cycle, or overdue carry-over. Paid and
+  /// Upcoming cycles stay quiet.
+  bool _canRemind(MemberProfile profile) {
+    if (!profile.isActive) return false;
+    if (profile.overdue > 0) return true;
+    if (profile.due <= 0) return false;
+    final status = (profile.current?.status ?? '').toLowerCase();
+    return status != 'upcoming' && status != 'paid';
+  }
+
+  /// One-tap WhatsApp reminder with the member's balance, period and due date.
+  Future<void> _remindMember(MemberProfile profile) async {
+    if (!WhatsAppService.hasValidPhone(profile.mobile)) {
+      toastError(
+        context,
+        'Add a 10-digit mobile number to send WhatsApp messages',
+        actionLabel: 'Edit',
+        onAction: () => _edit(profile),
+      );
+      return;
+    }
+    final period = profile.current;
+    final end = period == null ? null : DateTime.tryParse(period.endIso);
+    final message = buildRentReminderMessage(
+      tenantName: profile.name,
+      roomName: widget.roomNumber,
+      rentPeriod: receiptPeriodLabel(
+        period?.startIso ?? '',
+        period?.endIso ?? '',
+      ),
+      pendingAmount: profile.totalDue,
+      dueDate: end == null ? 'As per your rent cycle' : fmtDateMedium(end),
+    );
+    final sent = await WhatsAppService.sendTextMessage(
+      rawPhone: profile.mobile,
+      message: message,
+    );
+    if (!sent) await WhatsAppService.shareText(message);
   }
 
   Future<void> _vacate(MemberProfile profile) async {
@@ -290,7 +335,7 @@ class _MemberDetailPageState extends State<MemberDetailPage> {
             PressScale(
               child: IconButton(
                 tooltip: 'Edit member',
-                icon: const Icon(Icons.edit_outlined),
+                icon: const GlassAsset(ActionAssets.edit, size: 35),
                 onPressed: () => _edit(profile),
               ),
             ),
@@ -298,7 +343,7 @@ class _MemberDetailPageState extends State<MemberDetailPage> {
             PressScale(
               child: IconButton(
                 tooltip: 'Vacate member',
-                icon: const Icon(Icons.logout, color: AppColors.danger),
+                icon: const GlassAsset(ActionAssets.memberLeave, size: 35),
                 onPressed: () => _vacate(profile),
               ),
             ),
@@ -381,7 +426,6 @@ class _MemberDetailPageState extends State<MemberDetailPage> {
     final theme = Theme.of(context);
     final active = profile.isActive;
     final color = active ? AppColors.success : AppColors.secondaryText;
-    final soft = active ? AppColors.successSoft : AppColors.neutralChip;
     return Card(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
@@ -399,21 +443,16 @@ class _MemberDetailPageState extends State<MemberDetailPage> {
                         : () => _viewAvatar(profile),
                     child: CircleAvatar(
                       radius: 21,
-                      backgroundColor: soft,
+                      backgroundColor: Colors.transparent,
                       foregroundImage: profile.avatarUrl == null
                           ? null
                           : NetworkImage(profile.avatarUrl!),
                       onForegroundImageError: profile.avatarUrl == null
                           ? null
                           : (_, _) {},
-                      child: Text(
-                        profile.name.isEmpty
-                            ? '?'
-                            : profile.name[0].toUpperCase(),
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          color: color,
-                          fontWeight: FontWeight.w800,
-                        ),
+                      child: GlassInitialAvatar(
+                        name: profile.name,
+                        size: 42,
                       ),
                     ),
                   ),
@@ -510,13 +549,48 @@ class _MemberDetailPageState extends State<MemberDetailPage> {
                 ),
               ],
             ),
+            if (active && _canRemind(profile)) ...[
+              const SizedBox(width: 6),
+              PressScale(
+                child: OutlinedButton(
+                  onPressed: () => _remindMember(profile),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.primary,
+                    side: const BorderSide(color: AppColors.border),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
+                    minimumSize: const Size(54, 58),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                  ),
+                  child: const Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      GlassAsset(GlassAssets.whatsappShare, size: 24),
+                      SizedBox(height: 2),
+                      Text(
+                        'Remind',
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
           ],
         ),
       ),
     );
   }
 
-  /// Documents card: Aadhaar status at a glance with a single View/Add action.
+  /// KYC card: Aadhaar status at a glance with a single View/Upload action.
   /// Uploaded images are never shown here; View opens the full-screen gallery
   /// and Add opens the upload page (images + Aadhaar number).
   Widget _documentsCard(MemberProfile profile) {
@@ -530,20 +604,24 @@ class _MemberDetailPageState extends State<MemberDetailPage> {
           children: [
             if (_docsBusy)
               const SizedBox(
-                height: 18,
-                width: 18,
-                child: CircularProgressIndicator(strokeWidth: 2),
+                height: 24,
+                width: 24,
+                child: Padding(
+                  padding: EdgeInsets.all(3),
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
               )
             else
-              Icon(
-                complete ? Icons.check_circle : Icons.schedule,
-                color: complete ? AppColors.success : AppColors.warning,
-                size: 20,
+              GlassAsset(
+                complete
+                    ? GlassAssets.successTick
+                    : GlassAssets.pendingTick,
+                size: 24,
               ),
             const SizedBox(width: 8),
             Expanded(
               child: Text(
-                'Member documents',
+                'Member KYC',
                 style: theme.textTheme.titleSmall?.copyWith(
                   fontWeight: FontWeight.w800,
                 ),

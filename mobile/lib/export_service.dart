@@ -10,6 +10,7 @@ import 'package:pdf/widgets.dart' as pw;
 import 'app_theme.dart';
 import 'export_download_io.dart' if (dart.library.html) 'export_download_web.dart';
 import 'export_models.dart';
+import 'glass_asset.dart';
 import 'motion.dart';
 import 'status_colors.dart';
 
@@ -193,16 +194,14 @@ class _ExportSheetState extends State<_ExportSheet> {
       mainAxisSize: MainAxisSize.min,
       children: [
         _formatTile(
-          icon: Icons.picture_as_pdf_outlined,
-          color: AppColors.danger,
+          icon: const GlassAsset(ActionAssets.pdfDownload, size: 32),
           title: 'PDF document',
           subtitle: 'Ready to print or send',
           onTap: () => _run(ExportFormat.pdf),
         ),
         const SizedBox(height: 8),
         _formatTile(
-          icon: Icons.table_chart_outlined,
-          color: AppColors.success,
+          icon: const GlassAsset(ActionAssets.excelDownload, size: 32),
           title: 'Excel workbook',
           subtitle: 'Editable .xlsx spreadsheet',
           onTap: () => _run(ExportFormat.xlsx),
@@ -212,8 +211,7 @@ class _ExportSheetState extends State<_ExportSheet> {
   }
 
   Widget _formatTile({
-    required IconData icon,
-    required Color color,
+    required Widget icon,
     required String title,
     required String subtitle,
     required VoidCallback onTap,
@@ -223,7 +221,7 @@ class _ExportSheetState extends State<_ExportSheet> {
         borderRadius: BorderRadius.circular(14),
         side: const BorderSide(color: AppColors.border),
       ),
-      leading: Icon(icon, color: color),
+      leading: icon,
       title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
       subtitle: Text(subtitle),
       trailing: const Icon(Icons.chevron_right, size: 20),

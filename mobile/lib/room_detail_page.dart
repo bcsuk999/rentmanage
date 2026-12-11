@@ -2,12 +2,15 @@ import 'package:flutter/material.dart';
 
 import 'api.dart';
 import 'app_theme.dart';
+import 'glass_asset.dart';
 import 'member_detail_page.dart';
 import 'member_form_page.dart';
 import 'motion.dart';
 import 'payment_drawer.dart';
+import 'receipt_formatter.dart';
 import 'room_form_page.dart';
 import 'status_colors.dart';
+import 'whatsapp_service.dart';
 import 'widgets.dart';
 
 /// Room Details: overview, rent totals and the member list. Tapping a member
@@ -158,16 +161,48 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
             id: row.memberId,
             name: row.name,
             due: row.totalDue,
+            mobile: row.mobile,
           ),
       ],
     );
     if (recorded && mounted) _refresh();
   }
 
-  Future<void> _editRoom(RoomDetail detail) async {
-    final updated = await Navigator.of(context).push<bool>(
-      smoothRoute(RoomFormPage(api: widget.api, room: detail.room)),
+  /// WhatsApp reminder for one member row, only shown for Overdue/Partial
+  /// rows. A missing phone opens that member's page instead.
+  Future<void> _remindMember(RoomDetailRow row) async {
+    if (!WhatsAppService.hasValidPhone(row.mobile)) {
+      toastError(
+        context,
+        'Add a 10-digit mobile number to send WhatsApp messages',
+        actionLabel: 'Edit',
+        onAction: () => _openMember(row),
+      );
+      return;
+    }
+    final message = buildRentReminderMessage(
+      tenantName: row.name,
+      roomName: widget.roomNumber,
+      rentPeriod: receiptPeriodLabel(
+        row.periodStart?.toIso8601String() ?? '',
+        row.periodEnd?.toIso8601String() ?? '',
+      ),
+      pendingAmount: row.totalDue,
+      dueDate: row.periodEnd == null
+          ? 'As per your rent cycle'
+          : fmtDateMedium(row.periodEnd!),
     );
+    final sent = await WhatsAppService.sendTextMessage(
+      rawPhone: row.mobile,
+      message: message,
+    );
+    if (!sent) await WhatsAppService.shareText(message);
+  }
+
+  Future<void> _editRoom(RoomDetail detail) async {
+    final updated = await Navigator.of(
+      context,
+    ).push<bool>(smoothRoute(RoomFormPage(api: widget.api, room: detail.room)));
     if (updated == true && mounted) _refresh();
   }
 
@@ -226,7 +261,7 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
             PressScale(
               child: IconButton(
                 tooltip: 'Edit room',
-                icon: const Icon(Icons.edit_outlined),
+                icon: const GlassAsset(ActionAssets.edit, size: 35),
                 onPressed: () => _editRoom(detail),
               ),
             ),
@@ -234,8 +269,9 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
         ],
       ),
       body: _body(context),
-      bottomNavigationBar:
-          detail == null ? null : _bottomActions(context, detail),
+      bottomNavigationBar: detail == null
+          ? null
+          : _bottomActions(context, detail),
     );
   }
 
@@ -296,11 +332,14 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
           ),
           const SizedBox(height: 4),
           if (detail.rows.isEmpty)
-            const Card(
-              child: Padding(
-                padding: EdgeInsets.all(16),
-                child: Text('No active members.'),
-              ),
+            EmptyPanel(
+              icon: Icons.person_off_outlined,
+              illustration: EmptyAssets.noMembers,
+              title: 'No Members Yet',
+              body:
+                  'Add a tenant to this room to start generating rent periods.',
+              actionLabel: detail.isFull ? null : 'Add Member',
+              onAction: detail.isFull ? null : _openAddMember,
             )
           else
             Card(
@@ -326,6 +365,10 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
                         subtitle: detail.rows[i].mobile,
                         dueDate: detail.rows[i].periodEnd,
                         onTap: () => _openMember(detail.rows[i]),
+                        onRemind: canSendReminder(detail.rows[i].status)
+                            ? () => _remindMember(detail.rows[i])
+                            : null,
+                        showPendingTick: false,
                       ),
                     ),
                     if (i < detail.rows.length - 1)
@@ -396,13 +439,13 @@ class _MoneyCards extends StatelessWidget {
   Widget build(BuildContext context) {
     return SplitSummaryCard(
       left: SplitSummaryFigure(
-        icon: Icons.wallet_outlined,
+        iconAsset: SummaryAssets.collected,
         value: inr(detail.totalPaid),
         label: 'Collected',
         color: AppColors.success,
       ),
       right: SplitSummaryFigure(
-        icon: Icons.pending_actions_outlined,
+        iconAsset: SummaryAssets.due,
         value: inr(detail.totalDue),
         label: 'Due',
         color: AppColors.danger,

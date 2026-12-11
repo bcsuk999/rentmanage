@@ -17,6 +17,7 @@ class SelectionOption<T> {
     this.inlineTextColor,
     this.leadingIcon,
     this.leadingIconColor,
+    this.leadingWidget,
     this.selected = false,
   });
 
@@ -32,6 +33,10 @@ class SelectionOption<T> {
   /// Optional icon before [label] in the option row.
   final IconData? leadingIcon;
   final Color? leadingIconColor;
+
+  /// Optional custom leading widget (e.g. a glass asset) that takes the place
+  /// of [leadingIcon] when present.
+  final Widget? leadingWidget;
   final bool selected;
 }
 
@@ -222,7 +227,8 @@ Future<T?> showSelectionSheet<T>({
                       ),
                       title:
                           option.inlineText == null &&
-                              option.leadingIcon == null
+                              option.leadingIcon == null &&
+                              option.leadingWidget == null
                           ? Text(
                               option.label,
                               maxLines: 1,
@@ -232,7 +238,10 @@ Future<T?> showSelectionSheet<T>({
                           : Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                if (option.leadingIcon != null) ...[
+                                if (option.leadingWidget != null) ...[
+                                  option.leadingWidget!,
+                                  const SizedBox(width: 10),
+                                ] else if (option.leadingIcon != null) ...[
                                   Icon(
                                     option.leadingIcon,
                                     size: 20,

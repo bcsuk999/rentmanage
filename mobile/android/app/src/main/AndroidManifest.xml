@@ -63,5 +63,19 @@
         <intent>
             <action android:name="android.media.action.IMAGE_CAPTURE"/>
         </intent>
+        <!-- WhatsApp rent reminders and receipts. Android 11+ package visibility
+             hides installed apps from canLaunchUrl() unless they are declared:
+             both WhatsApp Messenger and WhatsApp Business, plus the custom
+             scheme and the wa.me web fallback. -->
+        <package android:name="com.whatsapp" />
+        <package android:name="com.whatsapp.w4b" />
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="whatsapp" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="https" />
+        </intent>
     </queries>
 </manifest>

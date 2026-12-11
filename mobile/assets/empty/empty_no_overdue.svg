@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="180" height="180" viewBox="0 0 180 180" fill="none">
+  <defs>
+    <linearGradient id="shieldGlass" x1="36" y1="24" x2="144" y2="156" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#DCFCE7" stop-opacity="0.95"/>
+      <stop offset="55%" stop-color="#BBF7D0" stop-opacity="0.65"/>
+      <stop offset="100%" stop-color="#86EFAC" stop-opacity="0.45"/>
+    </linearGradient>
+    <linearGradient id="shieldSheen" x1="48" y1="28" x2="112" y2="96" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.88"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.0"/>
+    </linearGradient>
+    <linearGradient id="badgeGreen" x1="108" y1="104" x2="150" y2="146" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#22C55E"/>
+      <stop offset="100%" stop-color="#15803D"/>
+    </linearGradient>
+  </defs>
+  <circle cx="90" cy="92" r="68" fill="#DCFCE7" fill-opacity="0.35"/>
+  <path d="M90 26L138 45V88C138 119.5 117.5 146.5 90 156C62.5 146.5 42 119.5 42 88V45L90 26Z" fill="url(#shieldGlass)" stroke="#15803D" stroke-width="3.2" stroke-linejoin="round"/>
+  <path d="M90 31L133 48V87C133 115.5 114.5 140.5 90 149.5C65.5 140.5 47 115.5 47 87V48L90 31Z" stroke="#FFFFFF" stroke-opacity="0.85" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M50 52L90 34L130 50C114 55 96 63 80 76C67 86.5 56 96 50 92V52Z" fill="url(#shieldSheen)"/>
+  <path d="M71 91L84 104L111 76" stroke="#15803D" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="24" y="114" width="34" height="32" rx="8" fill="#FFFFFF" stroke="#15803D" stroke-width="2.4"/>
+  <path d="M24 123H58" stroke="#15803D" stroke-width="2.4"/>
+  <path d="M33 110V116M49 110V116" stroke="#15803D" stroke-width="2.4" stroke-linecap="round"/>
+  <path d="M35 134L39.5 138.5L48 130" stroke="#15803D" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="129" cy="125" r="19" fill="url(#badgeGreen)" stroke="#FFFFFF" stroke-width="2.5"/>
+  <path d="M121.5 125.5L126.5 130.5L137 120" stroke="#FFFFFF" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M144 34L146 39L151 41L146 43L144 48L142 43L137 41L142 39L144 34Z" fill="#15803D" fill-opacity="0.55"/>
+  <circle cx="34" cy="64" r="3" fill="#15803D" fill-opacity="0.45"/>
+</svg>

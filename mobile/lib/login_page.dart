@@ -3,7 +3,7 @@ import 'package:flutter/services.dart';
 
 import 'api.dart';
 import 'app_theme.dart';
-import 'motion.dart';
+import 'optical_glass_pill_button.dart';
 import 'session_cache.dart';
 import 'widgets.dart';
 
@@ -328,45 +328,40 @@ class _LoginPageState extends State<LoginPage>
                                   ),
                                 ],
                                 const SizedBox(height: 36),
-                                PressScale(
-                                  enabled: !_busy,
-                                  child: FilledButton(
-                                    onPressed: _busy ? null : _submit,
-                                    child: _busy
-                                        ? const SizedBox(
-                                            height: 18,
-                                            width: 18,
-                                            child: CircularProgressIndicator(
-                                              strokeWidth: 2,
-                                            ),
-                                          )
-                                        : AnimatedSwitcher(
-                                            duration: const Duration(
-                                              milliseconds: 250,
-                                            ),
-                                            child: Text(
-                                              _registerMode
-                                                  ? 'Register'
-                                                  : 'Sign in',
-                                              key: ValueKey(_registerMode),
-                                            ),
+                                OpticalGlassPillButton(
+                                  label: _registerMode ? 'Register' : 'Sign in',
+                                  tone: GlassPillTone.primarySolid,
+                                  height: 48,
+                                  expand: true,
+                                  glow: false,
+                                  customIcon: _busy
+                                      ? const SizedBox(
+                                          height: 16,
+                                          width: 16,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                            color: Colors.white,
                                           ),
-                                  ),
+                                        )
+                                      : null,
+                                  onTap: _busy ? null : _submit,
                                 ),
-                                PressScale(
-                                  enabled: !_busy,
-                                  child: TextButton(
-                                    onPressed: _busy
-                                        ? null
-                                        : () => setState(() {
-                                            _registerMode = !_registerMode;
-                                          }),
-                                    child: Text(
-                                      _registerMode
-                                          ? 'Already have an account? Sign in'
-                                          : 'New landlord? Create an account',
-                                    ),
-                                  ),
+                                const SizedBox(height: 8),
+                                OpticalGlassPillButton(
+                                  label: _registerMode
+                                      ? 'Already have an account? Sign in'
+                                      : 'New landlord? Create an account',
+                                  tone: _registerMode
+                                      ? GlassPillTone.slate
+                                      : GlassPillTone.violet,
+                                  height: 40,
+                                  expand: true,
+                                  glow: false,
+                                  onTap: _busy
+                                      ? null
+                                      : () => setState(() {
+                                          _registerMode = !_registerMode;
+                                        }),
                                 ),
                               ],
                             ),

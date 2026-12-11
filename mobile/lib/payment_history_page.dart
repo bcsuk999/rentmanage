@@ -4,8 +4,11 @@ import 'api.dart';
 import 'app_theme.dart';
 import 'export_service.dart';
 import 'filter_bottom_sheet.dart';
+import 'glass_asset.dart';
 import 'motion.dart';
 import 'payment_allocation.dart';
+import 'receipt_card_widget.dart';
+import 'receipt_formatter.dart';
 import 'status_colors.dart';
 import 'widgets.dart';
 
@@ -57,7 +60,7 @@ class _PaymentHistoryPageState extends State<PaymentHistoryPage> {
         actions: [
           IconButton(
             tooltip: 'Export',
-            icon: const Icon(Icons.file_download_outlined),
+            icon: const GlassAsset(ActionAssets.homeDownload, size: 35),
             onPressed: _export,
           ),
         ],
@@ -421,6 +424,19 @@ class PaymentHistoryListState extends State<PaymentHistoryList> {
 
   bool get _hasFilters => _method != 'All' || _from != null || _to != null;
 
+  /// Clears the search box and the method/date filters, then reloads the
+  /// first page. Used by the no-results empty state.
+  void _resetFilters() {
+    _searchController.clear();
+    setState(() {
+      _method = 'All';
+      _from = null;
+      _to = null;
+      _searchQuery = '';
+    });
+    _load(reset: true);
+  }
+
   void _runSearch([String? value]) {
     _searchFocus.unfocus();
     setState(() => _searchQuery = (value ?? _searchController.text).trim());
@@ -636,12 +652,18 @@ class PaymentHistoryListState extends State<PaymentHistoryList> {
       return widget.embedded ? panel : ListView(children: [panel]);
     }
     if (_rows.isEmpty) {
+      final filtered = _hasFilters || _searchQuery.isNotEmpty;
       final panel = EmptyPanel(
-        icon: Icons.receipt_long_outlined,
-        title: 'No payments yet',
-        body: _hasFilters
-            ? 'No records match these filters. Try clearing them.'
-            : '',
+        icon: filtered
+            ? Icons.search_off_outlined
+            : Icons.receipt_long_outlined,
+        illustration: filtered ? EmptyAssets.noSearch : EmptyAssets.noPayments,
+        title: filtered ? 'No Matching Results' : 'No Payments Recorded',
+        body: filtered
+            ? 'Try clearing your filters or searching with a different name or room number.'
+            : 'Past rent payments and digital receipts will appear here.',
+        actionLabel: filtered ? 'Reset Filters' : null,
+        onAction: filtered ? _resetFilters : null,
       );
       return widget.embedded ? panel : ListView(children: [panel]);
     }
@@ -735,11 +757,7 @@ class _SearchButton extends StatelessWidget {
               borderRadius: BorderRadius.circular(12),
               border: Border.all(color: AppColors.border),
             ),
-            child: const Icon(
-              Icons.search,
-              color: AppColors.primary,
-              size: 20,
-            ),
+            child: const GlassAsset(ActionAssets.homeSearch, size: 24),
           ),
         ),
       ),
@@ -778,11 +796,7 @@ class _FilterButton extends StatelessWidget {
                 width: active ? 1.4 : 1,
               ),
             ),
-            child: Icon(
-              Icons.filter_list_rounded,
-              color: AppColors.primary,
-              size: 20,
-            ),
+            child: const GlassAsset(ActionAssets.recordsFilter, size: 24),
           ),
         ),
       ),
@@ -810,6 +824,54 @@ class _PaymentCardState extends State<_PaymentCard> {
 
   void _toggle() => setState(() => _expanded = !_expanded);
 
+  /// Re-shares this saved payment as a branded image receipt.
+  Future<void> _shareReceipt() =>
+      sharePaymentReceipt(context, data: ReceiptData.fromPayment(record));
+
+  /// Bordered share tile matching the overdue page's Remind button: image on
+  /// top, label underneath. With [wide] it becomes a rectangular bar with the
+  /// icon beside the label, used inside the expanded member-details card.
+  Widget _shareButton({bool wide = false}) {
+    return PressScale(
+      child: OutlinedButton(
+        onPressed: _shareReceipt,
+        style: OutlinedButton.styleFrom(
+          foregroundColor: AppColors.primary,
+          side: const BorderSide(color: AppColors.border),
+          padding: wide
+              ? const EdgeInsets.symmetric(horizontal: 14, vertical: 10)
+              : const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          minimumSize: wide ? const Size(0, 40) : const Size(54, 58),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        ),
+        child: wide
+            ? const Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  GlassAsset(GlassAssets.whatsappShare, size: 22),
+                  SizedBox(width: 6),
+                  Text(
+                    'Share receipt',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                  ),
+                ],
+              )
+            : const Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  GlassAsset(GlassAssets.whatsappShare, size: 24),
+                  SizedBox(height: 2),
+                  Text(
+                    'Share',
+                    style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700),
+                  ),
+                ],
+              ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return widget.compactCard ? _buildCompact(context) : _buildFull(context);
@@ -836,10 +898,9 @@ class _PaymentCardState extends State<_PaymentCard> {
                   Expanded(
                     child: Row(
                       children: [
-                        Icon(
-                          Icons.schedule_outlined,
-                          size: 16,
-                          color: AppColors.secondaryText,
+                        const GlassAsset(
+                          GlassAssets.receiptRupee,
+                          size: 32,
                         ),
                         const SizedBox(width: 6),
                         Expanded(
@@ -893,6 +954,11 @@ class _PaymentCardState extends State<_PaymentCard> {
                 if (record.notes.isNotEmpty)
                   _detailRow(theme, 'Note', record.notes),
                 _allocationRows(context, theme),
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  child: _shareButton(wide: true),
+                ),
               ],
             ],
           ),
@@ -951,7 +1017,7 @@ class _PaymentCardState extends State<_PaymentCard> {
                   ),
                 ),
                 Padding(
-                  padding: const EdgeInsets.only(right: 14),
+                  padding: const EdgeInsets.only(right: 4),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -970,6 +1036,18 @@ class _PaymentCardState extends State<_PaymentCard> {
                           color: AppColors.success,
                         ),
                       ),
+                      PressScale(
+                        child: IconButton(
+                          tooltip: _expanded ? 'Hide details' : 'Show details',
+                          visualDensity: VisualDensity.compact,
+                          icon: Icon(
+                            _expanded ? Icons.expand_less : Icons.expand_more,
+                            size: 20,
+                            color: AppColors.secondaryText,
+                          ),
+                          onPressed: _toggle,
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -982,6 +1060,11 @@ class _PaymentCardState extends State<_PaymentCard> {
                 children: [
                   Row(
                     children: [
+                      const GlassAsset(
+                        GlassAssets.receiptRupee,
+                        size: 32,
+                      ),
+                      const SizedBox(width: 6),
                       Expanded(
                         child: Text(
                           time,
@@ -992,16 +1075,7 @@ class _PaymentCardState extends State<_PaymentCard> {
                           ),
                         ),
                       ),
-                      IconButton(
-                        tooltip: _expanded ? 'Hide details' : 'Show details',
-                        visualDensity: VisualDensity.compact,
-                        icon: Icon(
-                          _expanded ? Icons.expand_less : Icons.expand_more,
-                          size: 20,
-                          color: AppColors.secondaryText,
-                        ),
-                        onPressed: _toggle,
-                      ),
+                      _shareButton(),
                     ],
                   ),
                   if (_expanded) ...[

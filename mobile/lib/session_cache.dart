@@ -26,6 +26,11 @@ class SessionCache {
   static List<Room>? _inMemoryRooms;
   static DateTime? _inMemoryRoomsTime;
 
+  /// The signed-in user, kept in memory so any screen can read profile
+  /// details (such as the landlord's name on a WhatsApp message) without
+  /// threading the user map through every constructor. Null when signed out.
+  static Map<String, dynamic>? currentUser;
+
   static bool _isCacheFresh(DateTime savedAt) {
     final age = DateTime.now().difference(savedAt);
     return !age.isNegative && age <= cacheTtl;
@@ -85,7 +90,10 @@ class SessionCache {
     try {
       final prefs = await SharedPreferences.getInstance();
       final token = prefs.getString(_tokenKey);
-      if (token == null || token.isEmpty) return (token: null, user: null);
+      if (token == null || token.isEmpty) {
+        currentUser = null;
+        return (token: null, user: null);
+      }
 
       // Proactively check if the restored token is already expired
       if (isTokenExpired(token)) {
@@ -102,6 +110,7 @@ class SessionCache {
           user = null;
         }
       }
+      currentUser = user;
       return (token: token, user: user);
     } catch (_) {
       return (token: null, user: null);
@@ -112,6 +121,7 @@ class SessionCache {
     String token,
     Map<String, dynamic> user,
   ) async {
+    currentUser = user;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_tokenKey, token);
     await prefs.setString(_userKey, jsonEncode(user));
@@ -153,6 +163,7 @@ class SessionCache {
 
   /// Clears all session credentials and data caches.
   static Future<void> clearSession() async {
+    currentUser = null;
     await clearDataCache();
     try {
       final prefs = await SharedPreferences.getInstance();

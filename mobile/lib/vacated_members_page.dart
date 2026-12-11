@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'api.dart';
 import 'app_theme.dart';
+import 'glass_asset.dart';
 import 'member_detail_page.dart';
 import 'motion.dart';
 import 'status_colors.dart';
@@ -128,11 +129,12 @@ class _VacatedMembersPageState extends State<VacatedMembersPage> {
           _summaryCards(report),
           const SizedBox(height: 8),
           if (report.members.isEmpty)
-            const Card(
-              child: Padding(
-                padding: EdgeInsets.all(16),
-                child: Text('No vacated members.'),
-              ),
+            const EmptyPanel(
+              icon: Icons.person_off_outlined,
+              illustration: EmptyAssets.noMembers,
+              title: 'No Vacated Members',
+              body:
+                  'Tenants who move out will be archived here for future reference.',
             )
           else
             Card(
@@ -166,6 +168,7 @@ class _VacatedMembersPageState extends State<VacatedMembersPage> {
                               dueDate: report.members[i].vacatingDate,
                               dateLabel: 'Vacate on',
                               onTap: () => _openMember(report.members[i]),
+                              showPendingTick: false,
                             ),
                           ),
                           if (i < report.members.length - 1)
@@ -190,27 +193,19 @@ class _VacatedMembersPageState extends State<VacatedMembersPage> {
   Widget _summaryCards(VacatedMembersReport report) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
-      child: GridView.count(
-        crossAxisCount: 2,
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
-        mainAxisSpacing: 10,
-        crossAxisSpacing: 10,
-        childAspectRatio: 1.9,
-        children: [
-          SummaryMetric(
-            icon: Icons.account_balance_wallet_outlined,
-            value: inr(report.totalStillToCollect),
-            label: 'Still to collect',
-            color: AppColors.danger,
-          ),
-          SummaryMetric(
-            icon: Icons.people_outline,
-            value: '${report.memberCount}',
-            label: 'Vacated members',
-            color: AppColors.primary,
-          ),
-        ],
+      child: SplitSummaryCard(
+        left: SplitSummaryFigure(
+          iconAsset: SummaryAssets.stillToCollect,
+          value: inr(report.totalStillToCollect),
+          label: 'Still to collect',
+          color: AppColors.danger,
+        ),
+        right: SplitSummaryFigure(
+          iconAsset: SummaryAssets.totalMembers,
+          value: '${report.memberCount}',
+          label: 'Vacated members',
+          color: AppColors.primary,
+        ),
       ),
     );
   }

@@ -943,12 +943,17 @@ class OverdueMember {
     required this.totalOverdue,
     required this.periods,
     this.currentPending = 0,
+    this.roomId = '',
   });
 
   final String memberId;
   final String name;
   final String mobile;
   final String roomNumber;
+
+  /// Id of the room the member lives in, when known. Lets the overdue card
+  /// open the member page (to fix a missing phone number, for example).
+  final String roomId;
   final int periodCount;
   final double totalOverdue;
   final List<OverduePeriod> periods;
@@ -962,11 +967,13 @@ class OverdueMember {
     double asDouble(dynamic v) =>
         v is num ? v.toDouble() : double.tryParse('$v') ?? 0;
     final rows = (json['periods'] as List? ?? []);
+    final room = json['roomId'];
     return OverdueMember(
       memberId: '${json['memberId']}',
       name: '${json['name']}',
       mobile: '${json['mobile'] ?? ''}',
       roomNumber: '${json['roomNumber'] ?? '-'}',
+      roomId: room is Map ? '${room['_id'] ?? ''}' : '${room ?? ''}',
       periodCount: asInt(json['periodCount']),
       totalOverdue: asDouble(json['totalOverdue']),
       periods: rows
@@ -1099,6 +1106,7 @@ class OverdueReport {
             name: m.name,
             mobile: m.mobile,
             roomNumber: room.roomNumber,
+            roomId: room.id,
             periodCount: periods.length,
             totalOverdue: totalOverdue,
             periods: periods,
