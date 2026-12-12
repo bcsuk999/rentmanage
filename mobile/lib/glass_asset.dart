@@ -65,6 +65,16 @@ class ActionAssets {
   static const memberLeave = 'assets/icons/icon_member_leave.svg';
 }
 
+/// Leaf-tile icons used on the account menu.
+class AccountAssets {
+  AccountAssets._();
+
+  static const paymentHistory = 'assets/icons/account_records_leaf.svg';
+  static const vacatedMembers = 'assets/icons/account_vacated_leaf.svg';
+  static const changePassword = 'assets/icons/account_password_leaf.svg';
+  static const appUpdates = 'assets/icons/account_updates_leaf.svg';
+}
+
 /// Glass avatar bases: sky for members, violet for the landlord.
 class AvatarAssets {
   AvatarAssets._();
@@ -77,8 +87,7 @@ class AvatarAssets {
 class StateAssets {
   StateAssets._();
 
-  static const updateAvailable =
-      'assets/states/state_app_update_available.svg';
+  static const updateAvailable = 'assets/states/state_app_update_available.svg';
   static const appLatest = 'assets/states/state_app_latest.svg';
 }
 

@@ -32,8 +32,7 @@ ExportTable buildHomeExportTable({
   final roomKeys = <String>[];
 
   String amount(double value) => value.toStringAsFixed(0);
-  String roomLabel(String value) =>
-      value.trim().isEmpty ? '[ empty ]' : value;
+  String roomLabel(String value) => value.trim().isEmpty ? '[ empty ]' : value;
   String joined(DateTime? value) =>
       value == null ? '-' : exportDayMonthYear(value);
   void addRow(List<String> row, String roomKey) {
@@ -44,63 +43,51 @@ ExportTable buildHomeExportTable({
   if (hits != null) {
     for (final hit in hits) {
       if (hit is SearchRoomHit) {
-        addRow(
-          [
-            roomLabel(hit.roomNumber),
-            hit.members.map((m) => m.name).join('\n'),
-            hit.members.map((m) => joined(m.joiningDate)).join('\n'),
-            hit.members.map((m) => m.mobile).join('\n'),
-            '-',
-            '-',
-            '-',
-          ],
-          'room:${hit.id}',
-        );
+        addRow([
+          roomLabel(hit.roomNumber),
+          hit.members.map((m) => m.name).join('\n'),
+          hit.members.map((m) => joined(m.joiningDate)).join('\n'),
+          hit.members.map((m) => m.mobile).join('\n'),
+          '-',
+          '-',
+          '-',
+        ], 'room:${hit.id}');
       } else if (hit is SearchMemberHit) {
-        addRow(
-          [
-            roomLabel(hit.roomNumber ?? ''),
-            hit.name,
-            joined(hit.joiningDate),
-            hit.mobile,
-            amount(hit.rent),
-            amount(hit.pending),
-            amount(hit.overdue?.amount ?? 0),
-          ],
-          'room:${hit.roomId ?? hit.roomNumber ?? ''}',
-        );
+        addRow([
+          roomLabel(hit.roomNumber ?? ''),
+          hit.name,
+          joined(hit.joiningDate),
+          hit.mobile,
+          amount(hit.rent),
+          amount(hit.pending),
+          amount(hit.overdue?.amount ?? 0),
+        ], 'room:${hit.roomId ?? hit.roomNumber ?? ''}');
       }
     }
   } else {
     for (final room in rooms ?? const <Room>[]) {
       if (room.members.isEmpty) {
-        addRow(
-          [
-            roomLabel(room.roomNumber),
-            '-',
-            '-',
-            '-',
-            amount(room.totalRent),
-            amount(room.totalPending),
-            '0',
-          ],
-          'room:${room.id}',
-        );
+        addRow([
+          roomLabel(room.roomNumber),
+          '-',
+          '-',
+          '-',
+          amount(room.totalRent),
+          amount(room.totalPending),
+          '0',
+        ], 'room:${room.id}');
         continue;
       }
       for (final member in room.members) {
-        addRow(
-          [
-            roomLabel(room.roomNumber),
-            member.name,
-            joined(member.joiningDate),
-            member.mobile,
-            amount(member.rent),
-            amount(member.pending),
-            amount(member.overdue?.amount ?? 0),
-          ],
-          'room:${room.id}',
-        );
+        addRow([
+          roomLabel(room.roomNumber),
+          member.name,
+          joined(member.joiningDate),
+          member.mobile,
+          amount(member.rent),
+          amount(member.pending),
+          amount(member.overdue?.amount ?? 0),
+        ], 'room:${room.id}');
       }
     }
   }
@@ -114,9 +101,7 @@ ExportTable buildHomeExportTable({
       end++;
     }
     if (end - start > 1) {
-      spans.add(
-        ExportCellSpan(row: start, column: 0, rowSpan: end - start),
-      );
+      spans.add(ExportCellSpan(row: start, column: 0, rowSpan: end - start));
       for (var i = start + 1; i < end; i++) {
         rows[i][0] = '';
       }
@@ -542,11 +527,7 @@ class _HomePageState extends State<HomePage>
   /// Rooms are identified by id and number only, so a search hit can open the
   /// same page without a full [Room] to hand — the cached rooms-list row is
   /// used when one is available.
-  void _openRoom(
-    String roomId,
-    String roomNumber, {
-    Room? initialRoom,
-  }) async {
+  void _openRoom(String roomId, String roomNumber, {Room? initialRoom}) async {
     await Navigator.of(context).push(
       smoothRoute(
         RoomDetailPage(
@@ -628,21 +609,13 @@ class _HomePageState extends State<HomePage>
   Future<void> _addMemberTo(String roomId, String roomNumber) async {
     final result = await Navigator.of(context).push<MemberSavedResult>(
       smoothRoute(
-        MemberFormPage(
-          api: widget.api,
-          roomId: roomId,
-          roomNumber: roomNumber,
-        ),
+        MemberFormPage(api: widget.api, roomId: roomId, roomNumber: roomNumber),
       ),
     );
     if (result == null || !mounted) return;
     _refreshList(keepList: true);
     if (result.next == MemberSavedNext.viewMember) {
-      await _openMemberById(
-        result.memberId,
-        result.roomId,
-        result.roomNumber,
-      );
+      await _openMemberById(result.memberId, result.roomId, result.roomNumber);
     }
   }
 
@@ -672,10 +645,10 @@ class _HomePageState extends State<HomePage>
     final Future<ExportTable?> Function() loadTable = switch (tab) {
       0 => _buildHomeExportTable,
       1 => () async {
-          final state = _overdueKey.currentState;
-          if (state == null) return null;
-          return state.buildExportTable();
-        },
+        final state = _overdueKey.currentState;
+        if (state == null) return null;
+        return state.buildExportTable();
+      },
       _ => () async => null,
     };
     await showExportSheet(context, loadTable: loadTable);
@@ -841,10 +814,7 @@ class _HomePageState extends State<HomePage>
                 PressScale(
                   child: IconButton(
                     tooltip: 'Overdue dues',
-                    icon: const GlassAsset(
-                      GlassAssets.overdueAlert,
-                      size: 35,
-                    ),
+                    icon: const GlassAsset(GlassAssets.overdueAlert, size: 35),
                     onPressed: () => _goToTab(1),
                   ),
                 ),
@@ -852,10 +822,7 @@ class _HomePageState extends State<HomePage>
                 PressScale(
                   child: IconButton(
                     tooltip: 'Export',
-                    icon: const GlassAsset(
-                      ActionAssets.homeDownload,
-                      size: 35,
-                    ),
+                    icon: const GlassAsset(ActionAssets.homeDownload, size: 35),
                     onPressed: () => _exportTab(tab),
                   ),
                 ),
@@ -883,7 +850,7 @@ class _HomePageState extends State<HomePage>
     return RefreshIndicator(
       onRefresh: () async {
         final ok = await _refresh(keepList: true);
-        if (ok && context.mounted) toastOk(context, 'Rooms updated.');
+        if (ok && context.mounted) toastOk(context, 'Refresh success');
       },
       child: AnimatedSwitcher(
         duration: MotionDuration.slow,
@@ -1198,59 +1165,60 @@ class _HomePageState extends State<HomePage>
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
         children: [
           Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      GlassInitialAvatar(
-                        name: name,
-                        size: 52,
-                        isLandlord: true,
-                      ),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.titleMedium?.copyWith(
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            if (mobile.isNotEmpty)
+            child: PrismFanCardBackground(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        GlassInitialAvatar(
+                          name: name,
+                          size: 52,
+                          isLandlord: true,
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
                               Text(
-                                '+91 $mobile',
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: AppColors.secondaryText,
+                                name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.titleMedium?.copyWith(
+                                  fontWeight: FontWeight.w700,
                                 ),
                               ),
-                          ],
+                              if (mobile.isNotEmpty)
+                                Text(
+                                  '+91 $mobile',
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: AppColors.secondaryText,
+                                  ),
+                                ),
+                            ],
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      StatusPill(
-                        text: 'Landlord',
-                        color: AppColors.primary,
-                        soft: AppColors.primary.withValues(alpha: 0.12),
-                      ),
-                    ],
-                  ),
-                ],
+                        const SizedBox(width: 8),
+                        StatusPill(
+                          text: 'Landlord',
+                          color: AppColors.primary,
+                          soft: AppColors.primary.withValues(alpha: 0.12),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
           const SizedBox(height: 12),
           _menuTile(
             context,
-            icon: Icons.receipt_long_outlined,
-            color: AppColors.primary,
+            asset: AccountAssets.paymentHistory,
             title: 'Payment History',
             onTap: () => Navigator.of(context).push(
               smoothRoute(
@@ -1261,8 +1229,7 @@ class _HomePageState extends State<HomePage>
           const SizedBox(height: 8),
           _menuTile(
             context,
-            icon: Icons.person_off_outlined,
-            color: AppColors.secondaryText,
+            asset: AccountAssets.vacatedMembers,
             title: 'Vacated Members',
             onTap: () => Navigator.of(
               context,
@@ -1271,8 +1238,7 @@ class _HomePageState extends State<HomePage>
           const SizedBox(height: 8),
           _menuTile(
             context,
-            icon: Icons.lock_outline,
-            color: AppColors.warning,
+            asset: AccountAssets.changePassword,
             title: 'Change Password',
             onTap: () => Navigator.of(
               context,
@@ -1281,8 +1247,7 @@ class _HomePageState extends State<HomePage>
           const SizedBox(height: 8),
           _menuTile(
             context,
-            icon: Icons.system_update_outlined,
-            color: AppColors.success,
+            asset: AccountAssets.appUpdates,
             title: 'App Updates',
             onTap: () =>
                 Navigator.of(context).push(smoothRoute(const AppUpdatePage())),
@@ -1317,8 +1282,7 @@ class _HomePageState extends State<HomePage>
 
   Widget _menuTile(
     BuildContext context, {
-    required IconData icon,
-    required Color color,
+    required String asset,
     required String title,
     required VoidCallback onTap,
   }) {
@@ -1327,18 +1291,10 @@ class _HomePageState extends State<HomePage>
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       child: ListTile(
         onTap: onTap,
-        leading: Container(
-          padding: const EdgeInsets.all(9),
-          // Flat tile: the coloured chip keeps its leaf shape but no longer
-          // casts the blur that made every row look like it was glowing.
-          decoration: BoxDecoration(
-            color: color,
-            borderRadius: const BorderRadius.only(
-              topLeft: Radius.circular(14),
-              bottomRight: Radius.circular(14),
-            ),
-          ),
-          child: Icon(icon, color: Colors.white, size: 20),
+        leading: SizedBox(
+          width: 44,
+          height: 44,
+          child: GlassAsset(asset, size: 44),
         ),
         title: Text(
           title,
@@ -1902,8 +1858,9 @@ class _AddRoomPageState extends State<_AddRoomPage> {
         status: _status,
       );
       final rawRoom = response['room'];
-      final Map<String, dynamic>? room =
-          rawRoom is Map ? rawRoom.cast<String, dynamic>() : null;
+      final Map<String, dynamic>? room = rawRoom is Map
+          ? rawRoom.cast<String, dynamic>()
+          : null;
       final rawCapacity = room?['capacity'];
       final rawNotes = room?['notes'];
       final notes = rawNotes == null ? null : '$rawNotes'.trim();

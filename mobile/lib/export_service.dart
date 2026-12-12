@@ -51,10 +51,16 @@ const String exportSuccessAsset = 'assets/success.json';
 
 /// Opens the export sheet. It owns the whole flow — format choice, loading and
 /// the result — so the user stays in one place from start to finish.
+///
+/// Pass [loadTable] for a regular table report (PDF/Excel choice). Pass
+/// [exportPdf] for a custom PDF-only export; the sheet opens and runs it
+/// immediately, with the same loading and result states.
 Future<void> showExportSheet(
   BuildContext context, {
-  required Future<ExportTable?> Function() loadTable,
+  Future<ExportTable?> Function()? loadTable,
+  Future<void> Function()? exportPdf,
 }) {
+  assert(loadTable != null || exportPdf != null);
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -64,26 +70,40 @@ Future<void> showExportSheet(
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
     ),
-    builder: (_) => _ExportSheet(loadTable: loadTable),
+    builder: (_) => _ExportSheet(loadTable: loadTable, exportPdf: exportPdf),
   );
 }
 
 class _ExportSheet extends StatefulWidget {
-  const _ExportSheet({required this.loadTable});
+  const _ExportSheet({this.loadTable, this.exportPdf});
 
-  final Future<ExportTable?> Function() loadTable;
+  final Future<ExportTable?> Function()? loadTable;
+  final Future<void> Function()? exportPdf;
 
   @override
   State<_ExportSheet> createState() => _ExportSheetState();
 }
 
 class _ExportSheetState extends State<_ExportSheet> {
-  _ExportPhase _phase = _ExportPhase.choosing;
+  late _ExportPhase _phase;
   ExportFormat _format = ExportFormat.pdf;
   ExportTable? _table;
   String _error = '';
 
-  String get _formatLabel => _format == ExportFormat.pdf ? 'PDF' : 'Excel workbook';
+  bool get _pdfOnly => widget.exportPdf != null;
+
+  @override
+  void initState() {
+    super.initState();
+    // PDF-only exports skip format choice and run as soon as the sheet opens.
+    _phase = _pdfOnly ? _ExportPhase.loading : _ExportPhase.choosing;
+    if (_pdfOnly) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _runPdf());
+    }
+  }
+
+  String get _formatLabel =>
+      _format == ExportFormat.pdf ? 'PDF' : 'Excel workbook';
 
   Future<void> _run(ExportFormat format) async {
     setState(() {
@@ -91,7 +111,7 @@ class _ExportSheetState extends State<_ExportSheet> {
       _phase = _ExportPhase.loading;
     });
     try {
-      final table = await widget.loadTable();
+      final table = await widget.loadTable?.call();
       if (table == null) {
         throw const ExportFailure(
           'Could not load the report. Try again.',
@@ -113,6 +133,22 @@ class _ExportSheetState extends State<_ExportSheet> {
         _error = e is ExportFailure
             ? e.message
             : 'Could not download the export. Please try again.';
+        _phase = _ExportPhase.error;
+      });
+    }
+  }
+
+  Future<void> _runPdf() async {
+    setState(() => _phase = _ExportPhase.loading);
+    try {
+      await widget.exportPdf!();
+      if (!mounted) return;
+      setState(() => _phase = _ExportPhase.success);
+    } catch (e) {
+      debugPrint('Export failed: $e');
+      if (!mounted) return;
+      setState(() {
+        _error = 'Could not download the export. Please try again.';
         _phase = _ExportPhase.error;
       });
     }
@@ -348,8 +384,9 @@ class _ExportSheetState extends State<_ExportSheet> {
             children: [
               Expanded(
                 child: OutlinedButton(
-                  onPressed: () =>
-                      setState(() => _phase = _ExportPhase.choosing),
+                  onPressed: _pdfOnly
+                      ? _runPdf
+                      : () => setState(() => _phase = _ExportPhase.choosing),
                   style: OutlinedButton.styleFrom(
                     minimumSize: const Size.fromHeight(46),
                     shape: RoundedRectangleBorder(
@@ -595,95 +632,139 @@ Future<Uint8List> _buildPdf(ExportTable table) async {
     return rupeeFont ? inr(value) : 'Rs. ${value.round()}';
   }
 
+  final logo = await loadReportLogo();
+
   final pdf = pw.Document();
   pdf.addPage(
     pw.MultiPage(
       pageFormat: PdfPageFormat.a4.landscape,
       margin: const pw.EdgeInsets.symmetric(horizontal: 28, vertical: 24),
       maxPages: 200,
-      build: (context) => [
-        pw.Container(
-          padding: const pw.EdgeInsets.all(12),
-          decoration: const pw.BoxDecoration(color: PdfColor.fromInt(0xFF635BDB)),
-          child: pw.Row(
-            mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-            children: [
-              pw.Text(
-                table.title,
-                style: pw.TextStyle(
-                  font: font,
-                  fontSize: 17,
-                  fontWeight: pw.FontWeight.bold,
-                  color: PdfColors.white,
-                ),
-              ),
-              pw.Text(
-                'Rent Manager',
-                style: pw.TextStyle(
-                  font: font,
-                  fontSize: 10,
-                  color: PdfColors.white,
-                ),
-              ),
-            ],
-          ),
-        ),
-        pw.SizedBox(height: 10),
-        ...table.meta.map(
-          (line) => pw.Padding(
-            padding: const pw.EdgeInsets.only(bottom: 2),
-            child: pw.Text(line, style: smallStyle),
-          ),
-        ),
-        if (table.summary.isNotEmpty) ...[
-          pw.SizedBox(height: 8),
-          pw.Container(
-            width: double.infinity,
-            padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-            decoration: pw.BoxDecoration(
-              color: PdfColor.fromInt(0xFFF1F0FD),
-              borderRadius: pw.BorderRadius.circular(4),
-            ),
-            child: pw.Wrap(
-              spacing: 18,
-              runSpacing: 4,
-              children: table.summary.entries
-                  .map(
-                    (entry) => pw.Text(
-                      '${entry.key}: ${entry.value}',
-                      style: pw.TextStyle(
-                        font: font,
-                        fontSize: 9,
-                        fontWeight: pw.FontWeight.bold,
-                        color: PdfColor.fromInt(0xFF3F35A8),
-                      ),
-                    ),
-                  )
-                  .toList(),
-            ),
-          ),
-        ],
-        pw.SizedBox(height: 12),
-        _pdfReportTable(
-          table,
-          font: font,
-          cellStyle: baseStyle,
-          moneyText: moneyText,
-        ),
-      ],
-      footer: (context) => pw.Row(
-        mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-        children: [
-          pw.Text('Generated by Rent Manager', style: smallStyle),
-          pw.Text(
-            'Page ${context.pageNumber} of ${context.pagesCount}',
-            style: smallStyle,
-          ),
-        ],
+      build: (context) => pdfReportBody(
+        table,
+        font: font,
+        smallStyle: smallStyle,
+        cellStyle: baseStyle,
+        moneyText: moneyText,
+        logo: logo,
       ),
+      footer: (context) => _pdfFooter(context, smallStyle),
     ),
   );
   return pdf.save();
+}
+
+/// Loads the app logo used in PDF report headers.
+Future<pw.MemoryImage?> loadReportLogo() async {
+  try {
+    final data = await rootBundle.load('logo.png');
+    return pw.MemoryImage(data.buffer.asUint8List());
+  } catch (_) {
+    return null;
+  }
+}
+
+/// One report's page content: the purple title bar, the meta lines, the
+/// summary strip and the striped table. Shared so the member details PDF can
+/// append payment records in exactly the same format as the Payments export.
+List<pw.Widget> pdfReportBody(
+  ExportTable table, {
+  required pw.Font font,
+  required pw.TextStyle smallStyle,
+  required pw.TextStyle cellStyle,
+  required String Function(String) moneyText,
+  pw.MemoryImage? logo,
+}) {
+  return [
+    pw.Container(
+      padding: const pw.EdgeInsets.all(12),
+      decoration: const pw.BoxDecoration(color: PdfColor.fromInt(0xFF635BDB)),
+      child: pw.Row(
+        mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+        crossAxisAlignment: pw.CrossAxisAlignment.center,
+        children: [
+          pw.Text(
+            table.title,
+            style: pw.TextStyle(
+              font: font,
+              fontSize: 17,
+              fontWeight: pw.FontWeight.bold,
+              color: PdfColors.white,
+            ),
+          ),
+          if (logo != null)
+            pw.Container(
+              width: 34,
+              height: 34,
+              decoration: pw.BoxDecoration(
+                color: PdfColors.white,
+                borderRadius: pw.BorderRadius.circular(6),
+              ),
+              padding: const pw.EdgeInsets.all(3),
+              child: pw.Image(logo, fit: pw.BoxFit.contain),
+            )
+          else
+            pw.SizedBox(width: 34, height: 34),
+        ],
+      ),
+    ),
+    pw.SizedBox(height: 10),
+    ...table.meta.map(
+      (line) => pw.Padding(
+        padding: const pw.EdgeInsets.only(bottom: 2),
+        child: pw.Text(line, style: smallStyle),
+      ),
+    ),
+    if (table.summary.isNotEmpty) ...[
+      pw.SizedBox(height: 8),
+      pw.Container(
+        width: double.infinity,
+        padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+        decoration: pw.BoxDecoration(
+          color: PdfColor.fromInt(0xFFF1F0FD),
+          borderRadius: pw.BorderRadius.circular(4),
+        ),
+        child: pw.Wrap(
+          spacing: 18,
+          runSpacing: 4,
+          children: table.summary.entries
+              .map(
+                (entry) => pw.Text(
+                  '${entry.key}: ${entry.value}',
+                  style: pw.TextStyle(
+                    font: font,
+                    fontSize: 9,
+                    fontWeight: pw.FontWeight.bold,
+                    color: PdfColor.fromInt(0xFF3F35A8),
+                  ),
+                ),
+              )
+              .toList(),
+        ),
+      ),
+    ],
+    pw.SizedBox(height: 12),
+    _pdfReportTable(
+      table,
+      font: font,
+      cellStyle: cellStyle,
+      moneyText: moneyText,
+    ),
+  ];
+}
+
+/// Bottom line shared by every report page: generator name and page number.
+pw.Widget _pdfFooter(pw.Context context, pw.TextStyle style) {
+  return pw.Row(
+    mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+    children: [
+      pw.Text('Generated by Rent Manager', style: style),
+      pw.Text(
+        'Page ${context.pageNumber} of ${context.pagesCount}',
+        style: style,
+      ),
+    ],
+  );
 }
 
 // ---------------------------------------------------------------------------

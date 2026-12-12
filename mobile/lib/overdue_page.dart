@@ -9,6 +9,7 @@ import 'motion.dart';
 import 'payment_drawer.dart';
 import 'payment_history_page.dart';
 import 'receipt_formatter.dart';
+import 'reminder_card_widget.dart';
 import 'status_colors.dart';
 import 'whatsapp_service.dart';
 import 'widgets.dart';
@@ -185,6 +186,9 @@ class OverduePageState extends State<OverduePage> {
   bool _inFlight = false;
   bool _refreshAfterCurrentLoad = false;
 
+  /// Prevents a second reminder while the first is still loading or open.
+  bool _reminderBusy = false;
+
   /// Re-fetches in the background when the tab is revisited. Silent by design:
   /// the report already on screen stays visible and is swapped in place. Since
   /// the report is derived from the room list, this re-displays the latest
@@ -320,10 +324,11 @@ class OverduePageState extends State<OverduePage> {
     if (recorded && mounted) _load();
   }
 
-  /// WhatsApp reminder for one overdue member: one tap opens their chat with
-  /// the balance, period and due date filled in. Without a usable phone the
-  /// toast offers to open the member page instead.
+  /// WhatsApp reminder for one overdue member: the member's unpaid cycles are
+  /// fetched so the message and image list each cycle with its real dates.
+  /// Without a usable phone the toast offers to open the member page instead.
   Future<void> _remind(OverdueMember m) async {
+    if (_reminderBusy) return;
     if (!WhatsAppService.hasValidPhone(m.mobile)) {
       toastError(
         context,
@@ -333,19 +338,54 @@ class OverduePageState extends State<OverduePage> {
       );
       return;
     }
-    final message = buildRentReminderMessage(
-      tenantName: m.name,
-      roomName: m.roomNumber,
-      rentPeriod: _reminderPeriod(m),
-      pendingAmount: m.totalOverdue + m.currentPending,
-      dueDate: _reminderDueDate(m),
-    );
-    final sent = await WhatsAppService.sendTextMessage(
-      rawPhone: m.mobile,
-      message: message,
-    );
-    // No WhatsApp installed: the share sheet still gets the message out.
-    if (!sent) await WhatsAppService.shareText(message);
+    _reminderBusy = true;
+    try {
+      final MemberProfile profile;
+      try {
+        profile = await widget.api.memberProfile(m.memberId);
+      } catch (e) {
+        if (!mounted) return;
+        toastError(
+          context,
+          e is ApiException
+              ? e.message
+              : "Could not load this member's rent details.",
+        );
+        return;
+      }
+      if (!mounted) return;
+      final lines = reminderDueLinesFor(profile);
+      if (lines.isEmpty) {
+        toastError(context, 'No rent is due for this member right now.');
+        return;
+      }
+      final totalDue = lines.fold<double>(
+        0,
+        (sum, line) => sum + line.amount,
+      );
+      final tenantName = profile.name.trim().isEmpty ? m.name : profile.name;
+      final roomName = profile.roomNumber.trim().isEmpty
+          ? m.roomNumber
+          : profile.roomNumber;
+      final message = buildRentReminderMessage(
+        tenantName: tenantName,
+        roomName: roomName,
+        dues: lines,
+        totalDue: totalDue,
+        dueDate: reminderDueDateFor(profile),
+      );
+      await showRentReminderSheet(
+        context,
+        data: ReminderData(
+          tenantName: tenantName,
+          roomName: roomName,
+          totalDue: totalDue,
+          message: message,
+        ),
+      );
+    } finally {
+      _reminderBusy = false;
+    }
   }
 
   Future<void> _openMember(OverdueMember m) async {
@@ -362,43 +402,12 @@ class OverduePageState extends State<OverduePage> {
     if (mounted) _load();
   }
 
-  /// The overdue span covering every unpaid cycle, e.g. `11 Aug – 10 Nov`.
-  String _reminderPeriod(OverdueMember m) {
-    DateTime? start;
-    DateTime? end;
-    for (final p in m.periods) {
-      if (p.start != null && (start == null || p.start!.isBefore(start))) {
-        start = p.start;
-      }
-      if (p.end != null && (end == null || p.end!.isAfter(end))) {
-        end = p.end;
-      }
-    }
-    return receiptPeriodLabel(
-      start?.toIso8601String() ?? '',
-      end?.toIso8601String() ?? '',
-    );
-  }
-
-  /// The earliest unpaid cycle's end date, which is the most urgent one.
-  String _reminderDueDate(OverdueMember m) {
-    DateTime? earliest;
-    for (final p in m.periods) {
-      if (p.end != null && (earliest == null || p.end!.isBefore(earliest))) {
-        earliest = p.end;
-      }
-    }
-    return earliest == null
-        ? 'As per your rent cycle'
-        : fmtDateMedium(earliest);
-  }
-
   @override
   Widget build(BuildContext context) {
     return RefreshIndicator(
       onRefresh: () async {
         final ok = await _load();
-        if (ok && context.mounted) toastOk(context, 'Overdue list updated.');
+        if (ok && context.mounted) toastOk(context, 'Refresh success');
       },
       child: _body(context),
     );

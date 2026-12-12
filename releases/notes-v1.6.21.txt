@@ -1,0 +1,9 @@
+﻿WhatsApp rent reminders
+- Reminder now includes every unpaid rent cycle (oldest first) with status, the total due, and the current due date.
+- A branded reminder image card is generated and can be shared to WhatsApp with the reminder text.
+
+Member details export
+- Member details page can export a complete PDF: personal details, rent summary, profile photo, Aadhaar images, and payment records.
+
+Also
+- Receipt/reminder sharing and small glass UI polish fixes.

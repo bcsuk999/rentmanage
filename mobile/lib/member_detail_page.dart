@@ -6,13 +6,16 @@ import 'app_theme.dart';
 import 'glass_asset.dart';
 import 'member_document_preview_page.dart';
 import 'member_document_upload_page.dart';
+import 'export_service.dart';
 import 'member_document_view_page.dart';
+import 'member_export_service.dart';
 import 'member_form_page.dart';
 import 'member_image_utils.dart';
 import 'motion.dart';
 import 'payment_drawer.dart';
 import 'payment_history_page.dart';
 import 'receipt_formatter.dart';
+import 'reminder_card_widget.dart';
 import 'status_colors.dart';
 import 'vacate_member_page.dart';
 import 'waive_member_page.dart';
@@ -49,6 +52,9 @@ class _MemberDetailPageState extends State<MemberDetailPage> {
   /// Set while an avatar/Aadhaar image is being compressed and uploaded, so
   /// the photo and document actions are disabled and show a spinner.
   bool _docsBusy = false;
+
+  /// Prevents a second reminder preview while the first one is open.
+  bool _reminderBusy = false;
 
   /// Lets the embedded ledger refresh right after a payment is recorded, so
   /// the new card appears at the top without leaving the page.
@@ -158,8 +164,10 @@ class _MemberDetailPageState extends State<MemberDetailPage> {
     return status != 'upcoming' && status != 'paid';
   }
 
-  /// One-tap WhatsApp reminder with the member's balance, period and due date.
+  /// One-tap WhatsApp reminder with every unpaid cycle, the total and the
+  /// current due date; the themed image is shared with the text.
   Future<void> _remindMember(MemberProfile profile) async {
+    if (_reminderBusy) return;
     if (!WhatsAppService.hasValidPhone(profile.mobile)) {
       toastError(
         context,
@@ -169,23 +177,36 @@ class _MemberDetailPageState extends State<MemberDetailPage> {
       );
       return;
     }
-    final period = profile.current;
-    final end = period == null ? null : DateTime.tryParse(period.endIso);
-    final message = buildRentReminderMessage(
-      tenantName: profile.name,
-      roomName: widget.roomNumber,
-      rentPeriod: receiptPeriodLabel(
-        period?.startIso ?? '',
-        period?.endIso ?? '',
-      ),
-      pendingAmount: profile.totalDue,
-      dueDate: end == null ? 'As per your rent cycle' : fmtDateMedium(end),
-    );
-    final sent = await WhatsAppService.sendTextMessage(
-      rawPhone: profile.mobile,
-      message: message,
-    );
-    if (!sent) await WhatsAppService.shareText(message);
+    _reminderBusy = true;
+    try {
+      final lines = reminderDueLinesFor(profile);
+      if (lines.isEmpty) {
+        toastError(context, 'No rent is due for this member right now.');
+        return;
+      }
+      final totalDue = lines.fold<double>(0, (sum, line) => sum + line.amount);
+      final roomName = profile.roomNumber.trim().isEmpty
+          ? widget.roomNumber
+          : profile.roomNumber;
+      final message = buildRentReminderMessage(
+        tenantName: profile.name,
+        roomName: roomName,
+        dues: lines,
+        totalDue: totalDue,
+        dueDate: reminderDueDateFor(profile),
+      );
+      await showRentReminderSheet(
+        context,
+        data: ReminderData(
+          tenantName: profile.name,
+          roomName: roomName,
+          totalDue: totalDue,
+          message: message,
+        ),
+      );
+    } finally {
+      _reminderBusy = false;
+    }
   }
 
   Future<void> _vacate(MemberProfile profile) async {
@@ -312,6 +333,21 @@ class _MemberDetailPageState extends State<MemberDetailPage> {
     );
   }
 
+  /// Downloads the complete member record as a single PDF: personal details,
+  /// rent summary, Aadhaar card images, profile photo and payment records.
+  /// The export sheet owns the loading/result state, like other exports.
+  Future<void> _export(MemberProfile profile) {
+    return showExportSheet(
+      context,
+      exportPdf: () async {
+        // The embedded ledger already knows the paging endpoint; ask it for
+        // every payment on this member. A failure only drops that section.
+        final payments = await _paymentsKey.currentState?.buildExportTable();
+        await exportMemberDetailsPdf(profile, payments: payments);
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final profile = _profile;
@@ -330,25 +366,6 @@ class _MemberDetailPageState extends State<MemberDetailPage> {
               : 'Member Details',
           style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18),
         ),
-        actions: [
-          if (profile != null && profile.isActive)
-            PressScale(
-              child: IconButton(
-                tooltip: 'Edit member',
-                icon: const GlassAsset(ActionAssets.edit, size: 35),
-                onPressed: () => _edit(profile),
-              ),
-            ),
-          if (profile != null && profile.isActive)
-            PressScale(
-              child: IconButton(
-                tooltip: 'Vacate member',
-                icon: const GlassAsset(ActionAssets.memberLeave, size: 35),
-                onPressed: () => _vacate(profile),
-              ),
-            ),
-          const SizedBox(width: 4),
-        ],
       ),
       body: _body(context),
       bottomNavigationBar: profile == null ? null : _bottomActions(profile),
@@ -362,6 +379,8 @@ class _MemberDetailPageState extends State<MemberDetailPage> {
         padding: const EdgeInsets.all(16),
         children: const [
           SkeletonBlock(height: 90),
+          SizedBox(height: 12),
+          SkeletonBlock(height: 64),
           SizedBox(height: 12),
           SkeletonBlock(height: 220),
           SizedBox(height: 12),
@@ -379,17 +398,22 @@ class _MemberDetailPageState extends State<MemberDetailPage> {
     return RefreshIndicator(
       onRefresh: () async {
         final ok = await _refresh();
-        if (ok && context.mounted) toastOk(context, 'Member updated.');
+        if (ok && context.mounted) toastOk(context, 'Refresh success');
       },
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
         children: [
           Reveal(child: _profileCard(profile)),
           const SizedBox(height: 12),
-          Reveal(delay: MotionDuration.stagger, child: _documentsCard(profile)),
+          Reveal(delay: MotionDuration.stagger, child: _actionsCard(profile)),
           const SizedBox(height: 12),
           Reveal(
             delay: MotionDuration.stagger * 2,
+            child: _documentsCard(profile),
+          ),
+          const SizedBox(height: 12),
+          Reveal(
+            delay: MotionDuration.stagger * 3,
             child: _infoCard(context, profile),
           ),
           const SizedBox(height: 18),
@@ -450,10 +474,7 @@ class _MemberDetailPageState extends State<MemberDetailPage> {
                       onForegroundImageError: profile.avatarUrl == null
                           ? null
                           : (_, _) {},
-                      child: GlassInitialAvatar(
-                        name: profile.name,
-                        size: 42,
-                      ),
+                      child: GlassInitialAvatar(name: profile.name, size: 42),
                     ),
                   ),
                 ),
@@ -549,41 +570,91 @@ class _MemberDetailPageState extends State<MemberDetailPage> {
                 ),
               ],
             ),
-            if (active && _canRemind(profile)) ...[
-              const SizedBox(width: 6),
-              PressScale(
-                child: OutlinedButton(
-                  onPressed: () => _remindMember(profile),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: AppColors.primary,
-                    side: const BorderSide(color: AppColors.border),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 4,
-                    ),
-                    minimumSize: const Size(54, 58),
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                  ),
-                  child: const Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      GlassAsset(GlassAssets.whatsappShare, size: 24),
-                      SizedBox(height: 2),
-                      Text(
-                        'Remind',
-                        style: TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Quick actions above the KYC card: export, remind, edit and vacate share
+  /// one horizontal row, each a bare icon over its label.
+  Widget _actionsCard(MemberProfile profile) {
+    final active = profile.isActive;
+    final canRemind = active && _canRemind(profile);
+
+    Widget action({
+      required String asset,
+      required String label,
+      required VoidCallback? onPressed,
+    }) {
+      final enabled = onPressed != null;
+      return Expanded(
+        child: PressScale(
+          enabled: enabled,
+          child: TextButton(
+            onPressed: onPressed,
+            style: TextButton.styleFrom(
+              foregroundColor: AppColors.primary,
+              padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 8),
+              minimumSize: const Size(0, 64),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Opacity(
+                  opacity: enabled ? 1 : 0.4,
+                  child: GlassAsset(asset, size: 34.1),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 9.5,
+                    height: 1,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(8),
+        child: Row(
+          children: [
+            action(
+              asset: ActionAssets.homeDownload,
+              label: 'Export',
+              onPressed: () => _export(profile),
+            ),
+            const SizedBox(width: 8),
+            action(
+              asset: GlassAssets.whatsappShare,
+              label: 'Remind',
+              onPressed: canRemind ? () => _remindMember(profile) : null,
+            ),
+            const SizedBox(width: 8),
+            action(
+              asset: ActionAssets.edit,
+              label: 'Edit',
+              onPressed: active ? () => _edit(profile) : null,
+            ),
+            const SizedBox(width: 8),
+            action(
+              asset: ActionAssets.memberLeave,
+              label: 'Vacate',
+              onPressed: active ? () => _vacate(profile) : null,
+            ),
           ],
         ),
       ),
@@ -613,9 +684,7 @@ class _MemberDetailPageState extends State<MemberDetailPage> {
               )
             else
               GlassAsset(
-                complete
-                    ? GlassAssets.successTick
-                    : GlassAssets.pendingTick,
+                complete ? GlassAssets.successTick : GlassAssets.pendingTick,
                 size: 24,
               ),
             const SizedBox(width: 8),
@@ -804,7 +873,7 @@ class _MemberDetailPageState extends State<MemberDetailPage> {
 
   /// Bottom bar matching the Room Details bar: white surface, upward shadow
   /// and a single full-width 'Record Rent Payment' button. Vacate lives in the
-  /// header; Waive is only added for vacated members.
+  /// actions card; Waive is only added for vacated members.
   Widget _bottomActions(MemberProfile profile) {
     final canPay = profile.outstanding > 0;
     final active = profile.isActive;

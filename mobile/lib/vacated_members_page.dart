@@ -121,7 +121,7 @@ class _VacatedMembersPageState extends State<VacatedMembersPage> {
     return RefreshIndicator(
       onRefresh: () async {
         final ok = await _load(soft: true);
-        if (ok && context.mounted) toastOk(context, 'Vacated list updated.');
+        if (ok && context.mounted) toastOk(context, 'Refresh success');
       },
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),

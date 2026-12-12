@@ -7,10 +7,8 @@ import 'member_detail_page.dart';
 import 'member_form_page.dart';
 import 'motion.dart';
 import 'payment_drawer.dart';
-import 'receipt_formatter.dart';
 import 'room_form_page.dart';
 import 'status_colors.dart';
-import 'whatsapp_service.dart';
 import 'widgets.dart';
 
 /// Room Details: overview, rent totals and the member list. Tapping a member
@@ -168,37 +166,6 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
     if (recorded && mounted) _refresh();
   }
 
-  /// WhatsApp reminder for one member row, only shown for Overdue/Partial
-  /// rows. A missing phone opens that member's page instead.
-  Future<void> _remindMember(RoomDetailRow row) async {
-    if (!WhatsAppService.hasValidPhone(row.mobile)) {
-      toastError(
-        context,
-        'Add a 10-digit mobile number to send WhatsApp messages',
-        actionLabel: 'Edit',
-        onAction: () => _openMember(row),
-      );
-      return;
-    }
-    final message = buildRentReminderMessage(
-      tenantName: row.name,
-      roomName: widget.roomNumber,
-      rentPeriod: receiptPeriodLabel(
-        row.periodStart?.toIso8601String() ?? '',
-        row.periodEnd?.toIso8601String() ?? '',
-      ),
-      pendingAmount: row.totalDue,
-      dueDate: row.periodEnd == null
-          ? 'As per your rent cycle'
-          : fmtDateMedium(row.periodEnd!),
-    );
-    final sent = await WhatsAppService.sendTextMessage(
-      rawPhone: row.mobile,
-      message: message,
-    );
-    if (!sent) await WhatsAppService.shareText(message);
-  }
-
   Future<void> _editRoom(RoomDetail detail) async {
     final updated = await Navigator.of(
       context,
@@ -303,7 +270,7 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
     return RefreshIndicator(
       onRefresh: () async {
         final ok = await _refresh();
-        if (ok && context.mounted) toastOk(context, 'Room updated.');
+        if (ok && context.mounted) toastOk(context, 'Refresh success');
       },
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
@@ -365,9 +332,6 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
                         subtitle: detail.rows[i].mobile,
                         dueDate: detail.rows[i].periodEnd,
                         onTap: () => _openMember(detail.rows[i]),
-                        onRemind: canSendReminder(detail.rows[i].status)
-                            ? () => _remindMember(detail.rows[i])
-                            : null,
                         showPendingTick: false,
                       ),
                     ),

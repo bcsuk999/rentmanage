@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -1120,4 +1121,122 @@ class _ToastBanner extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Decorative prism light-beam fan for card surfaces.
+///
+/// Clips the painter and its [child] to the standard 16px card radius, then
+/// draws three overlapping diagonal rays from the top-right corner toward the
+/// bottom-left edge. The rays are intentionally low-opacity so foreground
+/// content keeps its contrast. Painter is static, so repaints are skipped
+/// entirely during scroll.
+class PrismFanCardBackground extends StatelessWidget {
+  const PrismFanCardBackground({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(16),
+      child: CustomPaint(
+        painter: const _PrismFanPainter(),
+        child: child,
+      ),
+    );
+  }
+}
+
+/// One diagonal fan ray: [spread] is the angular width in radians, [offset]
+/// rotates it relative to the card diagonal, and the opacities fade the beam
+/// from the top-right origin to the bottom-left edge.
+class _PrismFanRay {
+  const _PrismFanRay({
+    required this.color,
+    required this.spread,
+    required this.offset,
+    required this.startOpacity,
+    required this.endOpacity,
+  });
+
+  final Color color;
+  final double spread;
+  final double offset;
+  final double startOpacity;
+  final double endOpacity;
+}
+
+class _PrismFanPainter extends CustomPainter {
+  const _PrismFanPainter();
+
+  static const List<_PrismFanRay> _rays = [
+    // Widest back beam: primary violet.
+    _PrismFanRay(
+      color: AppColors.primary,
+      spread: 0.36,
+      offset: -0.10,
+      startOpacity: 0.11,
+      endOpacity: 0.02,
+    ),
+    // Middle overlapping beam: sky blue.
+    _PrismFanRay(
+      color: AppColors.sky,
+      spread: 0.24,
+      offset: 0.0,
+      startOpacity: 0.09,
+      endOpacity: 0.01,
+    ),
+    // Tightest foreground beam: success green.
+    _PrismFanRay(
+      color: AppColors.success,
+      spread: 0.12,
+      offset: 0.08,
+      startOpacity: 0.07,
+      endOpacity: 0.0,
+    ),
+  ];
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
+
+    final apex = Offset(size.width, 0);
+    final diagonal = Offset(-size.width, size.height);
+    final baseAngle = math.atan2(diagonal.dy, diagonal.dx);
+    final length = diagonal.distance * 1.3;
+    final fadeRect = Offset.zero & size;
+
+    for (final ray in _rays) {
+      final startAngle = baseAngle + ray.offset - ray.spread / 2;
+      final endAngle = baseAngle + ray.offset + ray.spread / 2;
+
+      final path = Path()
+        ..moveTo(apex.dx, apex.dy)
+        ..lineTo(
+          apex.dx + math.cos(startAngle) * length,
+          apex.dy + math.sin(startAngle) * length,
+        )
+        ..lineTo(
+          apex.dx + math.cos(endAngle) * length,
+          apex.dy + math.sin(endAngle) * length,
+        )
+        ..close();
+
+      final paint = Paint()
+        ..isAntiAlias = true
+        ..shader = LinearGradient(
+          begin: Alignment.topRight,
+          end: Alignment.bottomLeft,
+          colors: [
+            ray.color.withValues(alpha: ray.startOpacity),
+            ray.color.withValues(alpha: ray.endOpacity),
+          ],
+        ).createShader(fadeRect);
+
+      canvas.drawPath(path, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _PrismFanPainter oldDelegate) => false;
 }

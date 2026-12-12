@@ -726,7 +726,7 @@ class PaymentHistoryListState extends State<PaymentHistoryList> {
     return RefreshIndicator(
       onRefresh: () async {
         final ok = await _load(reset: true, soft: true);
-        if (ok && context.mounted) toastOk(context, 'Payments updated.');
+        if (ok && context.mounted) toastOk(context, 'Refresh success');
       },
       child: list,
     );
@@ -839,9 +839,9 @@ class _PaymentCardState extends State<_PaymentCard> {
           foregroundColor: AppColors.primary,
           side: const BorderSide(color: AppColors.border),
           padding: wide
-              ? const EdgeInsets.symmetric(horizontal: 14, vertical: 10)
-              : const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-          minimumSize: wide ? const Size(0, 40) : const Size(54, 58),
+              ? const EdgeInsets.symmetric(horizontal: 8, vertical: 4)
+              : const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+          minimumSize: wide ? const Size(0, 36) : const Size(46, 48),
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
         ),
@@ -849,7 +849,7 @@ class _PaymentCardState extends State<_PaymentCard> {
             ? const Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  GlassAsset(GlassAssets.whatsappShare, size: 22),
+                  GlassAsset(GlassAssets.whatsappShare, size: 26),
                   SizedBox(width: 6),
                   Text(
                     'Share receipt',
@@ -860,11 +860,15 @@ class _PaymentCardState extends State<_PaymentCard> {
             : const Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  GlassAsset(GlassAssets.whatsappShare, size: 24),
-                  SizedBox(height: 2),
+                  GlassAsset(GlassAssets.whatsappShare, size: 30),
+                  SizedBox(height: 1),
                   Text(
                     'Share',
-                    style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700),
+                    style: TextStyle(
+                      fontSize: 9,
+                      height: 1,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ],
               ),
@@ -1075,7 +1079,10 @@ class _PaymentCardState extends State<_PaymentCard> {
                           ),
                         ),
                       ),
-                      _shareButton(),
+                      Padding(
+                        padding: const EdgeInsets.only(right: 4),
+                        child: _shareButton(),
+                      ),
                     ],
                   ),
                   if (_expanded) ...[

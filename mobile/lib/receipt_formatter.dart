@@ -1,5 +1,4 @@
 import 'api.dart';
-import 'session_cache.dart';
 import 'status_colors.dart';
 
 /// Indian rupee text with the rupee sign and lakh/crore grouping, e.g.
@@ -7,16 +6,6 @@ import 'status_colors.dart';
 /// payment lists always read the same.
 
 String formatReceiptAmount(double value) => inr(value);
-
-/// Sign-off shared by the reminder and receipt templates. The landlord's
-/// name comes from the in-memory session, so every screen can sign messages
-/// without threading the user profile through its constructors.
-String _landlordName() {
-  final name = '${SessionCache.currentUser?['name'] ?? ''}'.trim();
-  return name.isEmpty ? 'Rent Manager' : name;
-}
-
-String _signOff() => '- ${_landlordName()} (Rent Manager)';
 
 /// `11 Sept 2026 - 10 Oct 2026` for a rent period, degrading gracefully when
 /// one or both ends are missing (older builds, provisional snapshots).
@@ -85,7 +74,8 @@ List<ReceiptAllocation> receiptAllocationsFor({
   final current = allocCurrent ?? 0;
   if (overdue > 0 || current > 0) {
     return [
-      if (overdue > 0) ReceiptAllocation(label: 'Overdue dues', amount: overdue),
+      if (overdue > 0)
+        ReceiptAllocation(label: 'Overdue dues', amount: overdue),
       if (current > 0)
         ReceiptAllocation(label: 'Current rent cycle', amount: current),
     ];
@@ -234,22 +224,122 @@ String amountInWords(double value) {
   return buffer.toString();
 }
 
-/// The polite reminder sent from the Overdue tab, Room Details and Member
-/// Details.
+/// One "due amount" row in a rent reminder: an unpaid cycle, its amount and a
+/// short status such as `Overdue` or `Due this month`.
+class ReminderDueLine {
+  const ReminderDueLine({
+    required this.amount,
+    required this.period,
+    required this.status,
+  });
+
+  final double amount;
+  final String period;
+  final String status;
+}
+
+/// `5 Nov 2026 to 4 Dec 2026`, the reading form the reminder message uses.
+String reminderPeriodRange(DateTime? start, DateTime? end) {
+  if (start == null && end == null) return 'Current rent cycle';
+  if (start == null) return 'Till ${fmtDateMedium(end!)}';
+  if (end == null) return 'From ${fmtDateMedium(start)}';
+  return '${fmtDateMedium(start)} to ${fmtDateMedium(end)}';
+}
+
+/// The parenthesised label after a due row. Ended cycles read `Overdue`, the
+/// running cycle reads `Due this month` (or `Due next month` when its end
+/// falls in the following month).
+String reminderStatusLabel({String status = '', DateTime? end}) {
+  final normalized = status.trim().toLowerCase();
+  if (normalized == 'overdue') return 'Overdue';
+
+  if (end != null) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final cycleEnd = DateTime(end.year, end.month, end.day);
+    if (cycleEnd.isBefore(today)) return 'Overdue';
+    final nextMonth = DateTime(today.year, today.month + 1);
+    if (cycleEnd.year == today.year && cycleEnd.month == today.month) {
+      return 'Due this month';
+    }
+    if (cycleEnd.year == nextMonth.year && cycleEnd.month == nextMonth.month) {
+      return 'Due next month';
+    }
+  }
+  if (normalized == 'pending' || normalized == 'partial') {
+    return 'Due this month';
+  }
+  return 'Due';
+}
+
+/// The unpaid, already-started cycles of [profile], oldest first, ready for
+/// the reminder message. Future cycles are not owed yet and are left out.
+List<ReminderDueLine> reminderDueLinesFor(MemberProfile profile) {
+  final periods =
+      profile.periods.where((p) => p.started && p.pending > 0.004).toList()
+        ..sort((a, b) {
+          final aStart = DateTime.tryParse(a.startIso);
+          final bStart = DateTime.tryParse(b.startIso);
+          if (aStart == null && bStart == null) return 0;
+          if (aStart == null) return 1;
+          if (bStart == null) return -1;
+          return aStart.compareTo(bStart);
+        });
+
+  return [
+    for (final p in periods)
+      ReminderDueLine(
+        amount: p.pending,
+        period: reminderPeriodRange(
+          DateTime.tryParse(p.startIso),
+          DateTime.tryParse(p.endIso),
+        ),
+        status: reminderStatusLabel(
+          status: p.status,
+          end: DateTime.tryParse(p.endIso),
+        ),
+      ),
+  ];
+}
+
+/// The date the reminder prints under `Due date`: the cycle running today,
+/// else the latest unpaid cycle (the most recent deadline).
+String reminderDueDateFor(MemberProfile profile) {
+  final currentEnd = DateTime.tryParse(profile.current?.endIso ?? '');
+  if (currentEnd != null) return fmtDateMedium(currentEnd);
+
+  DateTime? latest;
+  for (final p in profile.periods) {
+    if (!p.started || p.pending <= 0.004) continue;
+    final end = DateTime.tryParse(p.endIso);
+    if (end != null && (latest == null || end.isAfter(latest))) latest = end;
+  }
+  return latest == null ? 'As per your rent cycle' : fmtDateMedium(latest);
+}
+
+/// The friendly reminder sent from the Overdue tab, Room Details and Member
+/// Details, with one line per unpaid cycle.
 String buildRentReminderMessage({
   required String tenantName,
   required String roomName,
-  required String rentPeriod,
-  required double pendingAmount,
+  required List<ReminderDueLine> dues,
+  required double totalDue,
   required String dueDate,
 }) {
-  return 'Hello *$tenantName*\n'
+  final rows = dues.isEmpty
+      ? '- ${inr(totalDue)} — Rent dues'
+      : dues
+            .map((d) => '- ${inr(d.amount)} — ${d.period} (${d.status})')
+            .join('\n');
+  return 'Hello *$tenantName*,\n'
       '\n'
-      'A gentle reminder that your rent for *Room $roomName* ($rentPeriod) is due.\n'
+      'This is a friendly reminder about your rent for *Room $roomName*.\n'
       '\n'
-      '• *Amount due:* ${inr(pendingAmount)}\n'
-      '• *Due date:* $dueDate\n'
+      '*due amount:*\n'
+      '$rows\n'
       '\n'
-      'Kindly complete the payment and share a confirmation. Thank you!\n'
-      '${_signOff()}';
+      'Total due: ${inr(totalDue)}\n'
+      'Due date: $dueDate\n'
+      '\n'
+      'Please share a confirmation once paid. Thank you!';
 }

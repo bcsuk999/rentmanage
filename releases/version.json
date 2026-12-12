@@ -1,6 +1,6 @@
-{
-  "version": "1.6.20",
-  "build": 24,
-  "apkUrl": "https://raw.githubusercontent.com/bcsuk999/rentmanage/main/releases/rentmanage-arm64-v1.6.20.apk",
-  "message": "WhatsApp rent reminders from Overdue, Room and Member details, plus shareable payment receipts (quick text or branded card) after recording a payment or from Payment History. This build also brings the new glass-style UI refresh across the app."
+﻿{
+  "version": "1.6.21",
+  "build": 25,
+  "apkUrl": "https://raw.githubusercontent.com/bcsuk999/rentmanage/main/releases/rentmanage-arm64-v1.6.21.apk",
+  "message": "WhatsApp rent reminders now include a branded share card and clearer due-cycle details. Member details can be exported as a PDF (with photo, Aadhaar images and payment records), plus receipt/reminder sharing and UI polish fixes."
 }

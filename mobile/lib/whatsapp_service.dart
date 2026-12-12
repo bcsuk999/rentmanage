@@ -69,9 +69,9 @@ class WhatsAppService {
     await SharePlus.instance.share(ShareParams(text: message));
   }
 
-  /// Shares a rendered receipt PNG through the native share sheet, where
-  /// WhatsApp is one of the targets.
-  static Future<void> shareReceiptImage({
+  /// Shares a rendered image through the native share sheet, where WhatsApp
+  /// is one of the targets. [caption] travels as the image's text message.
+  static Future<void> shareImageWithText({
     required Uint8List pngBytes,
     required String fileName,
     required String caption,
@@ -83,6 +83,20 @@ class WhatsAppService {
         ],
         text: caption,
       ),
+    );
+  }
+
+  /// Shares a rendered receipt PNG through the native share sheet, where
+  /// WhatsApp is one of the targets.
+  static Future<void> shareReceiptImage({
+    required Uint8List pngBytes,
+    required String fileName,
+    required String caption,
+  }) {
+    return shareImageWithText(
+      pngBytes: pngBytes,
+      fileName: fileName,
+      caption: caption,
     );
   }
 }

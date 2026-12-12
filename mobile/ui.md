@@ -13,8 +13,8 @@
 | **Product** | Rent Manager — room-first rent management for a property owner |
 | **Core loop** | ROOM → MEMBERS → RENT PERIOD → PAYMENTS → PAYMENT HISTORY |
 | **Platform** | Flutter mobile app (Android APK primary; iOS/web/desktop builds exist) |
-| **Version** | 1.6.19+23 |
-| **Tech** | Flutter, Material 3, light theme only, custom motion system |
+| **Version** | 1.6.20+24 |
+| **Tech** | Flutter, Material 3, light theme only, custom motion system, SVG/glass asset iconography |
 | **Audience** | A single landlord / property owner managing rooms, tenants and rent collection in India (₹, +91 phone numbers, Aadhaar KYC) |
 | **Accounts** | Single signed-in landlord account (the app treats every signed-in user as a landlord with full access) |
 
@@ -33,17 +33,20 @@ Splash (2s minimum)
         │   │   ├── Edit Room → Success screen
         │   │   ├── Add Member → Success screen → View member
         │   │   ├── Member row → Member Details
+        │   │   ├── Member row WhatsApp Remind (Overdue/Partial) → Reminder preview/share sheet
         │   │   └── Record Rent Payment drawer → Success screen
-        │   │       └── Success → View history | Record another
+        │   │       └── Success → Share receipt | Record another | View history
         │   ├── Search results (Room hit / Member hit → Room / Member Details)
         │   └── Export sheet (PDF / Excel)
         ├── [1] Overdue tab
         │   ├── Overdue card → Record Payment drawer
+        │   ├── Overdue card → Remind (WhatsApp) → Reminder preview/share sheet
         │   └── Export sheet
         └── [2] Account tab
             ├── Payment History (Payment Records page)
             │   ├── Filter bottom sheet
-            │   └── Export sheet
+            │   ├── Export sheet
+            │   └── Record row → Share receipt image
             ├── Vacated Members → Member Details
             ├── Change Password
             ├── App Updates
@@ -51,10 +54,12 @@ Splash (2s minimum)
 
 Member Details (reached from many places)
 ├── Edit Member (member form)
+├── Export member details as PDF (export sheet)
 ├── Vacate member page
 ├── Waive debt page (vacated members only)
+├── Remind via WhatsApp (active overdue/partial members) → Reminder preview/share sheet
 ├── Record Rent Payment drawer
-├── Embedded Payment Records list
+├── Embedded Payment Records list (with receipt share)
 ├── Upload Aadhaar documents page
 ├── Aadhaar document viewer → full-screen image
 └── Profile photo preview (full-screen, pinch-to-zoom)
@@ -103,7 +108,7 @@ Status colors: member `Paid` green, `Partial` amber, `Overdue`/`Due (pending)` r
 - **Radii:** cards 16, inputs/buttons 12, bottom action buttons 8, sheets 20–24, success panel 32, login sheet top 36, splash logo card 28.
 - **Spacing:** page padding 16; card inner padding 12–16; list gaps 8–12.
 - **Elevation:** flat cards with a 1px border; app bars and bottom bars carry an 8px shadow; no heavy drop shadows.
-- **Icons:** Material outlined icon set throughout.
+- **Icons:** Mostly Material outlined icons, plus a custom SVG/glass asset set for key visuals (summary marks, empty states, nav icons, avatars, action icons, WhatsApp/receipt/reminder marks).
 - **Layout:** all content columns are capped at **480px wide and centered** (phone-like layout even on tablets/desktop).
 
 ### 3.4 Motion system (`motion.dart`)
@@ -135,16 +140,20 @@ Curves: smoothOut `Cubic(0.22,1,0.36,1)` is the house curve; bounce and digit-po
 |---|---|
 | `StatusPill` | Rounded pill with status text on a soft tinted background (member or room variant). |
 | `ThinProgress` | 6px rounded linear progress bar for rent paid ratio. |
-| `MemberRow` | One tenant row: soft initial avatar (photo fallback), name, meta line, optional due-date line, right-aligned status caption + amount (`Paid` green / pending ₹ red / `—`), chevron when tappable, hairline divider between rows. |
+| `MemberRow` | One tenant row: avatar (photo or glass-initial fallback), name, meta line, optional due-date line, right-aligned status caption + amount (`Paid` green / pending ₹ red / `—`), optional **Remind** WhatsApp action (when wired), chevron when tappable, hairline divider between rows. |
+| `GlassAsset` / `GlassInitialAvatar` / `GlassEmptySpot` | SVG/glass illustration primitives used for nav marks, summary icons, avatars, action icons, and empty/error states. |
 | `SummaryMetric` | Small card with icon, value and label (or compact corner-icon variant). |
 | `SplitSummaryCard` | One card holding 2–3 figures separated by vertical dividers (e.g. Collected · Due · Overdue). |
 | `SkeletonBlock` / `SkeletonRooms` | Shimmering loading placeholders matching real layout to avoid layout shift. |
-| `EmptyPanel` | Centered icon, title, body and optional action button for empty lists. |
+| `EmptyPanel` | Centered icon/illustration, title, body and optional action button for empty lists. |
 | `ErrorPanel` | "Connection Error" panel with retry and optional "Use Cached Data". |
 | `TopToastHost` | App-wide toast/offline banner host above the navigator. |
 | `SelectionCard` / `showSelectionSheet` | Bottom-sheet picker: drag title, dotted dividers, rows with optional icon, subtitle, inline value and selected check. |
 | `FilterBottomSheet` | Payment-mode chips + from/to date boxes, Reset, Apply (with loading phase). |
 | `SuccessView` / `SuccessScreen` / `SuccessActions` | Shared confirmation layout: Lottie check animation, title, message, next-step line, details card, bottom action bar (filled/outlined/text actions). |
+| `Export sheet` (`showExportSheet`) | Shared export flow: format picker (PDF/Excel) → preparing spinner → success/error, used by dashboard, overdue, payment records, and member-details PDF export. |
+| `Reminder preview/share sheet` (`showRentReminderSheet`) | Branded rent-reminder card preview; shares a PNG image with pre-filled reminder text via the system share sheet (WhatsApp target). |
+| `Receipt preview/share sheet` (`sharePaymentReceipt` / `showReceiptPreviewSheet`) | Branded receipt image preview for a saved payment; share action sends the PNG with receipt caption. |
 | `Reveal` | Staggered fade-rise list entrance. |
 | `ShakeOnError` | Horizontal shake replay on form error. |
 | `PressScale` | Press-down scale feedback. |
@@ -178,23 +187,24 @@ Curves: smoothOut `Cubic(0.22,1,0.36,1)` is the house curve; bounce and digit-po
 ### 5.3 Home shell (`home_page.dart`)
 
 - Three tabs with a sliding horizontal "band": **Rooms (Dashboard)**, **Overdue**, **Account**. Each tab keeps its own header and state alive; pages slide side-by-side on switch.
-- Custom bottom nav: white bar, sliding violet pill indicator behind the active icon, cross-fading outlined→filled icons, labels 12px.
+- Custom bottom nav: white bar with top border; per-tab cross-fading SVG glass icons (inactive/active assets), selected label turns violet/semibold, press-scale feedback on taps.
 - Floating **Add room** pill FAB on the Rooms tab: icon + label at the top of the list, collapses to icon-only as the list scrolls.
 
 ### 5.4 Rooms / Dashboard tab
 
-- **Summary cards** (2 rows of `SplitSummaryCard`):
+- **Header actions**: app logo in a leaf-shaped tile, centered "Dashboard" title, overdue-alert icon action (jumps to Overdue tab).
+- **Summary cards** (2 rows of `SplitSummaryCard` with SVG summary marks):
   - Collected (green) · Due (amber) · Overdue (red)
   - Expenses (grey) · Total rooms · Total members
-- **Search row**: search TextField ("Search rooms or members...") + outlined magnifier button + export button. Search only runs on submit (keyboard search key or button), never while typing.
+- **Search row**: search TextField ("Search rooms or members...") + magnifier action button + export button. Search runs on submit (keyboard search key or button), not on every keystroke.
 - **Room cards** (`_RoomCard`):
   - Top-left gradient violet ribbon "Room {number}", right side `{members}/{capacity}` and room status pill.
-  - Inner grey panel listing `MemberRow`s (avatar, name, due date, amount) separated by indented dividers; empty rooms show an **"Add member"** outlined button instead.
+  - Inner grey panel listing `MemberRow`s (avatar, name, due date, amount; "Total due" shown as the row amount) separated by indented dividers; empty rooms show a glass "no members" illustration and an **"Add member"** outlined button.
 - **Search results** replace the room list while a term is active:
-  - Room hit card: room name, occupancy, status pill, notes, member names inline (vacated marked), "Matched on {field}".
-  - Member hit card: avatar, name, room + mobile, status pill, progress bar, "₹paid of ₹rent paid", due date, "₹due due", red overdue box, "Matched on {field}".
-  - Empty state card: "No matches for ..." with a hint line.
-- **States**: shimmer skeleton on first load, `ErrorPanel` with Retry + Use Cached Data, pull-to-refresh, empty panel ("No rooms yet → Add Room"), "No matches → Clear search".
+  - Room hit card: room icon, room name, occupancy, status pill, notes (if any), member names inline (vacated marked), "Matched on {field}".
+  - Member hit card: avatar, name, room + mobile, status pill (or "Vacated"), due/progress/balance details, overdue detail block when present, "Matched on {field}". Tapping opens Member Details when room context exists.
+  - Empty state: illustration + "No Matching Results" and **Clear Search** action.
+- **States**: shimmer skeleton on first load, `ErrorPanel` with Retry + Use Cached Data, pull-to-refresh, empty panel ("Add Your First Room"), search no-match state.
 - Toasts on search: `N results for "term"` or `No matches for "term".`
 
 ### 5.5 Add Room (drawer route + success)
@@ -206,8 +216,9 @@ Curves: smoothOut `Cubic(0.22,1,0.36,1)` is the house curve; bounce and digit-po
 
 ### 5.6 Room Details (`room_detail_page.dart`)
 
-- App bar: "Room {number}" with a second line `{Status} · {members}/{capacity}` (status dot), back, **Edit room** pencil.
-- Body: money card **Collected | Due**, then "Members (n)" heading with **Add** text button (disabled "Full" when at capacity), then a card of member rows (tap → member details) or "No active members."
+- App bar: "Room {number}" with a second line `{Status} · {members}/{capacity}` (status dot), back, **Edit room** icon.
+- Body: summary card **Collected | Due** (with room/key visual treatment), then "Members (n)" heading with **Add** action (disabled "Full" when at capacity), then a card of member rows (tap → member details) or "No active members."
+- Member rows in this screen can show a **Remind** WhatsApp action for payable Overdue/Partial members (opens reminder preview/share sheet).
 - Bottom bar: full-width **Record Rent Payment** button.
 - Pull-to-refresh, skeleton, error panel.
 
@@ -219,14 +230,16 @@ Curves: smoothOut `Cubic(0.22,1,0.36,1)` is the house curve; bounce and digit-po
 
 ### 5.8 Member Details (`member_detail_page.dart`)
 
-- App bar: "Member Details" (or "Vacated Member"), **Edit member** pencil and **Vacate** logout icon (active members only).
-- **Profile card**: tappable avatar (opens full-screen photo) with a small black pencil badge (upload/change photo), name, `+91 mobile`, status dot + "Active"/"Vacated".
+- App bar: "Member Details" (or "Vacated Member"), **Edit member** icon and **Vacate** icon (active members only).
+- **Profile card**: tappable avatar (opens full-screen photo) with a small edit badge (upload/change photo), name, `+91 mobile`, status dot + "Active"/"Vacated".
 - **Member documents card**: status icon (check green / clock amber), "Member documents", **View** (if Aadhaar complete) or **Upload** (opens upload page).
 - **Member facts card**: two-column grid of labeled field tiles:
   - Name, Mobile, Parent name, Parent mobile, Aadhaar no, Joined on, Vacate on (vacated), Rent amount (₹/month), Current/Last rent period.
   - Active: Due amt (amber), Overdue amt (red), Total due amt (red).
   - Vacated: Total due, Total collected, Waived amount, Still need to collect.
-- **Payment records**: divider + centered heading, then the embedded `PaymentHistoryList` (compact payment cards).
+- **Remind action (active members)**: WhatsApp **Remind** button appears when the member has payable overdue/partial dues; opens a reminder preview sheet and shares a branded reminder image + prefilled text.
+- **Export action**: PDF export action for member details (uses shared export sheet; includes member details and payment records table when available).
+- **Payment records**: divider + centered heading, then the embedded `PaymentHistoryList` (compact payment cards; records support receipt sharing).
 - Bottom bar: **Record Rent Payment** (disabled when nothing is owed); for vacated members also outlined **Waive** button.
 - Pull-to-refresh with "Member updated." toast.
 
@@ -257,15 +270,16 @@ Curves: smoothOut `Cubic(0.22,1,0.36,1)` is the house curve; bounce and digit-po
   - **Method** picker (Cash / UPI / Bank Transfer / Other).
   - Notes (optional, 2 lines).
 - Bottom bar: **Record Payment** (validates amount > 0 and ≤ outstanding).
-- Success screen: "Payment recorded successfully", details (member, amount, method, date), actions **View history** (opens Payment Records) and **Record another** (clears amount, keeps member).
+- Success screen: "Payment recorded successfully", details (member, amount, method, date), actions **Share receipt** (branded receipt image), **Record another** (clears amount, keeps member), and **View history** (opens Payment Records / member history context).
 
 ### 5.11 Payment Records (`payment_history_page.dart`)
 
 - App bar "Payment Records" + export icon.
-- Filter bar: search field ("Search name, phone, reference..."), search button, filter button (tinted/bordered violet when filters active), and a scope line ("Room 12 · Mahesh").
+- Filter bar (when enabled): search field ("Search name, phone, reference..."), search button, filter button (tinted/bordered violet when filters active), and a scope line (e.g. "Room 12 · Mahesh" / filter summary).
 - List of expandable payment cards, newest first, with staggered reveal and "Load more" paging; pull-to-refresh.
-- **Full card** (global page): violet ribbon with member name, "Paid : ₹X" on the right, date/time line, expand chevron. Expanded: Room, Phone, Rent period, Method, Note, and a green Allocation box (per-cycle split with overdue summary).
-- **Compact card** (embedded in Member Details): time + "Paid: ₹X" + expand; expanded shows Method, Note and Allocation only.
+- **Full card** (global page): violet ribbon with member name, "Paid : ₹X" on the right, date/time line, expand chevron. Expanded: Room, Phone, Rent period, Method, Note, green Allocation box (per-cycle split), and **Share receipt** action.
+- **Compact card** (embedded in Member Details): time + "Paid: ₹X" + expand; expanded shows Method, Note, Allocation and **Share receipt** action.
+- Receipt sharing opens a branded receipt preview and shares a PNG image with receipt caption via the system share sheet.
 - States: skeleton, error panel, empty panel ("No payments yet" / "No records match these filters").
 
 ### 5.12 Filter bottom sheet (`filter_bottom_sheet.dart`)
@@ -278,16 +292,17 @@ Curves: smoothOut `Cubic(0.22,1,0.36,1)` is the house curve; bounce and digit-po
 
 ### 5.13 Overdue tab (`overdue_page.dart`)
 
-- Summary card: **Total overdue** (red) | **Overdue members** (red).
+- Summary card: **Total overdue** (red) | **Overdue members** (red) with overdue visual mark.
 - Days-overdue bucket chips: All, 1–7 days, 8–30 days, 30+ days.
 - **Overdue cards**: red ribbon with member name, "Overdue : ₹X", "Room {n} · {d} days overdue", expand chevron.
   - Expanded: Room, Phone, Days overdue, one block per overdue period (calendar icon, date range, red pending amount, **Record** button), "Rent ₹X · Paid ₹Y".
+  - **Remind** WhatsApp action on each overdue member card opens a branded reminder preview/share sheet (image + prefilled message). Phone-number validation shows a toast when the member number is missing/invalid.
 - Export icon in the header app bar; pull-to-refresh; empty state "No overdue rent. Nothing is past its due date. All clear!"
 
 ### 5.14 Account tab
 
-- **Profile card**: circular initial avatar (violet tint), name, `+91 mobile`, "Landlord" pill.
-- Menu tiles (colored leaf-shaped icon chips + chevron): **Payment History** (violet), **Vacated Members** (grey), **Change Password** (amber), **App Updates** (green).
+- **Profile card**: glass landlord avatar (initial), name, `+91 mobile` (when present), **Landlord** pill.
+- Menu tiles (SVG leaf/glass icon tiles + chevron): **Payment History**, **Vacated Members**, **Change Password**, **App Updates**.
 - Centered outlined red **Log out** button.
 
 ### 5.15 Vacated Members (`vacated_members_page.dart`)
