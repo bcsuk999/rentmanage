@@ -1,0 +1,31 @@
+<svg width="64" height="64" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="g_cash" x1="10" y1="6" x2="54" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#DCFCE7" stop-opacity="0.95"/>
+      <stop offset="100%" stop-color="#BBF7D0" stop-opacity="0.78"/>
+    </linearGradient>
+    <linearGradient id="s_cash" x1="32" y1="6" x2="32" y2="30" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.85"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.0"/>
+    </linearGradient>
+  </defs>
+  <!-- Frosted glass base squircle -->
+  <rect x="6" y="6" width="52" height="52" rx="16" fill="url(#g_cash)" stroke="#15803D" stroke-width="1.6"/>
+  <!-- Top frosted specular highlight -->
+  <rect x="7.5" y="7.5" width="49" height="24" rx="14.5" fill="url(#s_cash)"/>
+  <!-- Inner white glass rim -->
+  <rect x="7.6" y="7.6" width="48.8" height="48.8" rx="14.4" stroke="#FFFFFF" stroke-width="1.1" stroke-opacity="0.75"/>
+  
+  <!-- Back note -->
+  <rect x="20" y="19.5" width="27" height="18" rx="4" fill="#15803D" fill-opacity="0.12" stroke="#15803D" stroke-width="2" stroke-opacity="0.6"/>
+  <!-- Front banknote -->
+  <rect x="17" y="24.5" width="27" height="19" rx="4" fill="#FFFFFF" fill-opacity="0.72" stroke="#15803D" stroke-width="2.3"/>
+  <!-- Rupee mark inside banknote -->
+  <path d="M27.5 29.2H33.5" stroke="#15803D" stroke-width="2.1" stroke-linecap="round"/>
+  <path d="M27.5 32.2H33.5" stroke="#15803D" stroke-width="2.1" stroke-linecap="round"/>
+  <path d="M28.8 29.2C30.8 29.2 32 30.3 32 31.8C32 33.3 30.8 34.4 28.8 34.4L33 38.6" stroke="#15803D" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Corner dots -->
+  <circle cx="21" cy="34" r="1.4" fill="#15803D"/>
+  <circle cx="40" cy="34" r="1.4" fill="#15803D"/>
+
+</svg>

@@ -308,7 +308,10 @@ class OverduePageState extends State<OverduePage> {
     return buildOverdueExportTable(report, _bucket);
   }
 
-  Future<void> _record(OverdueMember m, OverduePeriod _) async {
+  /// Opens the payment drawer for one member. [periodId] pre-selects a rent
+  /// period when the card's Record pill was tapped; without it the drawer
+  /// picks the member's outstanding cycle itself (the footer Pay pill).
+  Future<void> _openPayment(OverdueMember m, {String? periodId}) async {
     final recorded = await showPaymentDrawer(
       context,
       api: widget.api,
@@ -316,6 +319,7 @@ class OverduePageState extends State<OverduePage> {
       memberId: m.memberId,
       memberName: m.name,
       memberMobile: m.mobile,
+      periodId: periodId,
       // Full balance already known from the rooms list: ended-cycle carry-over
       // plus the rent still pending on the current cycle. The drawer fetches
       // the real periods in the background and replaces this snapshot.
@@ -324,9 +328,15 @@ class OverduePageState extends State<OverduePage> {
     if (recorded && mounted) _load();
   }
 
+  Future<void> _record(OverdueMember m, OverduePeriod p) =>
+      _openPayment(m, periodId: p.id);
+
+  Future<void> _pay(OverdueMember m) => _openPayment(m);
+
   /// WhatsApp reminder for one overdue member: the member's unpaid cycles are
-  /// fetched so the message and image list each cycle with its real dates.
-  /// Without a usable phone the toast offers to open the member page instead.
+  /// fetched so the message lists each cycle with its real dates, then the
+  /// tenant's WhatsApp chat opens directly with it. Without a usable phone the
+  /// toast offers to open the member page instead.
   Future<void> _remind(OverdueMember m) async {
     if (_reminderBusy) return;
     if (!WhatsAppService.hasValidPhone(m.mobile)) {
@@ -374,15 +384,24 @@ class OverduePageState extends State<OverduePage> {
         totalDue: totalDue,
         dueDate: reminderDueDateFor(profile),
       );
-      await showRentReminderSheet(
-        context,
-        data: ReminderData(
-          tenantName: tenantName,
-          roomName: roomName,
-          totalDue: totalDue,
-          message: message,
-        ),
+      // Open the tenant's WhatsApp chat directly with the reminder typed in.
+      // Only when WhatsApp cannot be launched fall back to the preview sheet,
+      // which shares the branded image through the system share sheet.
+      final opened = await WhatsAppService.sendTextMessage(
+        rawPhone: m.mobile,
+        message: message,
       );
+      if (!opened && mounted) {
+        await showRentReminderSheet(
+          context,
+          data: ReminderData(
+            tenantName: tenantName,
+            roomName: roomName,
+            totalDue: totalDue,
+            message: message,
+          ),
+        );
+      }
     } finally {
       _reminderBusy = false;
     }
@@ -483,6 +502,7 @@ class OverduePageState extends State<OverduePage> {
                       days: _daysOverdue(m),
                       isAdmin: widget.isAdmin,
                       onRecord: _record,
+                      onPay: _pay,
                       onRemind: _remind,
                     ),
                   ),
@@ -552,12 +572,22 @@ class OverduePageState extends State<OverduePage> {
   }
 }
 
+/// Frosted fills and hairline borders for the overdue card's action pills.
+/// The design system carries the solid accents; these are their soft surfaces.
+const _violetSoft = Color(0xFFEEF2FF);
+const _violetBorder = Color(0xFFC7D2FE);
+const _greenBorder = Color(0xFFBBF7D0);
+
+/// One overdue member as a ledger card: a soft tinted header band, an inset
+/// expandable ledger of metadata and rent periods, and a persistent footer
+/// carrying the WhatsApp reminder and payment actions.
 class _OverdueCard extends StatefulWidget {
   const _OverdueCard({
     required this.member,
     required this.days,
     required this.isAdmin,
     required this.onRecord,
+    required this.onPay,
     required this.onRemind,
   });
 
@@ -565,6 +595,7 @@ class _OverdueCard extends StatefulWidget {
   final int days;
   final bool isAdmin;
   final Future<void> Function(OverdueMember m, OverduePeriod p) onRecord;
+  final Future<void> Function(OverdueMember m) onPay;
   final Future<void> Function(OverdueMember m) onRemind;
 
   @override
@@ -577,256 +608,393 @@ class _OverdueCardState extends State<_OverdueCard> {
   OverdueMember get member => widget.member;
   int get days => widget.days;
 
+  String get _daysLabel => '$days day${days == 1 ? '' : 's'}';
+
   void _toggle() => setState(() => _expanded = !_expanded);
 
   @override
   Widget build(BuildContext context) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(16),
+      child: Material(
+        color: AppColors.card,
+        child: Container(
+          // Painted over the tinted band instead of around it, so the header
+          // stays full-bleed inside the rounded clip.
+          foregroundDecoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: AppColors.border),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _header(context),
+              AnimatedSize(
+                duration: MotionDuration.fast,
+                curve: MotionCurve.smoothOut,
+                alignment: Alignment.topCenter,
+                child: _expanded
+                    ? _body()
+                    : const SizedBox(width: double.infinity),
+              ),
+              _footer(),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _header(BuildContext context) {
     final theme = Theme.of(context);
-    Widget detail(String label, String value) => Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    return PressScale(
+      scale: 0.98,
+      child: GestureDetector(
+        onTap: _toggle,
+        behavior: HitTestBehavior.opaque,
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(12, 11, 10, 11),
+          color: AppColors.dangerSoft.withValues(alpha: 0.65),
+          child: Row(
+            children: [
+              _avatar(),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      member.name.trim().isEmpty ? '?' : member.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        color: AppColors.mainText,
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w800,
+                        height: 1.15,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Room ${member.roomNumber}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: AppColors.secondaryText,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        height: 1.15,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    inr(member.totalOverdue),
+                    maxLines: 1,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      color: AppColors.danger,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                      height: 1.1,
+                    ),
+                  ),
+                  Text(
+                    'Overdue',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: AppColors.danger,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      height: 1.1,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(width: 2),
+              AnimatedRotation(
+                turns: _expanded ? 0.5 : 0,
+                duration: MotionDuration.fast,
+                curve: MotionCurve.smoothOut,
+                child: const Icon(
+                  Icons.expand_more_rounded,
+                  size: 20,
+                  color: AppColors.secondaryText,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _avatar() {
+    final url = member.avatarUrl;
+    final photo = (url != null && url.isNotEmpty) ? url : null;
+    // Same avatar treatment as the member rows on the home page: the glass
+    // initial base with the member's photo layered over it when available.
+    return CircleAvatar(
+      radius: 19,
+      backgroundColor: Colors.transparent,
+      foregroundImage: photo == null ? null : NetworkImage(photo),
+      onForegroundImageError: photo == null ? null : (_, _) {},
+      child: GlassInitialAvatar(name: member.name, size: 38),
+    );
+  }
+
+  Widget _body() {
+    return Container(
+      decoration: const BoxDecoration(
+        border: Border(top: BorderSide(color: AppColors.border)),
+      ),
+      padding: const EdgeInsets.all(12),
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: AppColors.background,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: AppColors.border),
+        ),
+        child: member.periods.isEmpty
+            ? const Text(
+                'No rent periods to show.',
+                style: TextStyle(
+                  color: AppColors.secondaryText,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              )
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (var i = 0; i < member.periods.length; i++)
+                    Padding(
+                      padding: EdgeInsets.only(top: i == 0 ? 0 : 8),
+                      child: _periodCard(member.periods[i]),
+                    ),
+                ],
+              ),
+      ),
+    );
+  }
+
+  Widget _periodCard(OverduePeriod period) {
+    final range =
+        '${period.start == null ? '?' : fmtDateMedium(period.start!)} – '
+        '${period.end == null ? '?' : fmtDateMedium(period.end!)}';
+    final canRecord =
+        widget.isAdmin && period.start != null && period.pending > 0;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(10, 9, 10, 9),
+      decoration: BoxDecoration(
+        color: AppColors.card,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Expanded(
-            child: Text(
-              label,
-              style: theme.textTheme.bodySmall?.copyWith(
+          Row(
+            children: [
+              const Icon(
+                Icons.calendar_month_outlined,
+                size: 15,
                 color: AppColors.secondaryText,
               ),
-            ),
-          ),
-          Text(
-            ':',
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: AppColors.secondaryText,
-            ),
-          ),
-          Expanded(
-            child: Text(
-              value,
-              textAlign: TextAlign.right,
-              style: theme.textTheme.bodySmall?.copyWith(
-                fontWeight: FontWeight.w600,
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  range,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: AppColors.mainText,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
               ),
-            ),
+              const SizedBox(width: 6),
+              Text(
+                inr(period.pending),
+                style: const TextStyle(
+                  color: AppColors.danger,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 5),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Rent ${inr(period.rent)} · Paid ${inr(period.paid)}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: AppColors.secondaryText,
+                    fontSize: 12,
+                  ),
+                ),
+              ),
+              if (canRecord) ...[
+                const SizedBox(width: 8),
+                _RecordPill(onTap: () => widget.onRecord(member, period)),
+              ],
+            ],
           ),
         ],
       ),
     );
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      child: GestureDetector(
-        onTap: _toggle,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Ribbon sits flush against the card's top-left corner.
-            Row(
-              children: [
-                // Expanded (not Flexible + Spacer) so the ribbon slot takes all
-                // the leftover width and the amount stays pinned to the right edge.
-                Expanded(
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 6,
-                      ),
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          colors: [
-                            AppColors.danger,
-                            AppColors.danger.withValues(alpha: 0.7),
-                          ],
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                        ),
-                        borderRadius: const BorderRadius.only(
-                          bottomRight: Radius.circular(20),
-                        ),
-                      ),
-                      child: Text(
-                        member.name.isEmpty ? '?' : member.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w800,
-                          color: Colors.white,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.only(right: 4),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        'Overdue :',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.secondaryText,
-                        ),
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        inr(member.totalOverdue),
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.danger,
-                        ),
-                      ),
-                      PressScale(
-                        child: IconButton(
-                          tooltip: _expanded ? 'Hide details' : 'Show details',
-                          visualDensity: VisualDensity.compact,
-                          icon: Icon(
-                            _expanded ? Icons.expand_less : Icons.expand_more,
-                            size: 20,
-                            color: AppColors.secondaryText,
-                          ),
-                          onPressed: _toggle,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(14, 8, 8, 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          'Room ${member.roomNumber} · $days day${days == 1 ? '' : 's'} overdue',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: AppColors.secondaryText,
-                          ),
-                        ),
-                      ),
-                      PressScale(
-                        child: OutlinedButton(
-                          onPressed: () => widget.onRemind(member),
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: AppColors.primary,
-                            side: const BorderSide(color: AppColors.border),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 4,
-                            ),
-                            minimumSize: const Size(54, 58),
-                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                          ),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const GlassAsset(
-                                GlassAssets.whatsappShare,
-                                size: 24,
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                'Remind',
-                                style: const TextStyle(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  if (_expanded) ...[
-                    const SizedBox(height: 8),
-                    const Divider(height: 1),
-                    const SizedBox(height: 10),
-                    detail('Room', member.roomNumber),
-                    if (member.mobile.isNotEmpty)
-                      detail('Phone', member.mobile),
-                    detail('Days overdue', '$days day${days == 1 ? '' : 's'}'),
-                    const SizedBox(height: 6),
-                    for (final p in member.periods)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 6),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                const Icon(
-                                  Icons.calendar_month_outlined,
-                                  size: 16,
-                                  color: AppColors.secondaryText,
-                                ),
-                                const SizedBox(width: 6),
-                                Expanded(
-                                  child: Text(
-                                    '${p.start == null ? '?' : fmtDateShort(p.start!)} – ${p.end == null ? '?' : fmtDateShort(p.end!)}',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: theme.textTheme.bodySmall?.copyWith(
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ),
-                                Text(
-                                  inr(p.pending),
-                                  style: const TextStyle(
-                                    color: AppColors.danger,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                                if (widget.isAdmin &&
-                                    p.start != null &&
-                                    p.pending > 0)
-                                  PressScale(
-                                    child: TextButton(
-                                      onPressed: () =>
-                                          widget.onRecord(member, p),
-                                      style: TextButton.styleFrom(
-                                        visualDensity: VisualDensity.compact,
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 8,
-                                        ),
-                                        minimumSize: const Size(0, 30),
-                                        tapTargetSize:
-                                            MaterialTapTargetSize.shrinkWrap,
-                                      ),
-                                      child: const Text('Record'),
-                                    ),
-                                  ),
-                              ],
-                            ),
-                            Padding(
-                              padding: const EdgeInsets.only(left: 22),
-                              child: Text(
-                                'Rent ${inr(p.rent)} · Paid ${inr(p.paid)}',
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: AppColors.secondaryText,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                  ],
-                ],
+  }
+
+  Widget _footer() {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+      decoration: const BoxDecoration(
+        border: Border(top: BorderSide(color: AppColors.border)),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.schedule_rounded, size: 15, color: AppColors.danger),
+          const SizedBox(width: 5),
+          Expanded(
+            child: Text(
+              '$_daysLabel overdue',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: AppColors.danger,
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
               ),
             ),
+          ),
+          const SizedBox(width: 8),
+          _ActionPill(
+            asset: GlassAssets.whatsappShare,
+            label: 'Remind',
+            color: AppColors.success,
+            background: AppColors.successSoft,
+            border: _greenBorder,
+            onTap: () => widget.onRemind(member),
+            // Share mark 20% larger than the default pill icon, with the
+            // surrounding padding pulled in so the pill stays compact.
+            iconSize: 18,
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            gap: 3,
+          ),
+          if (widget.isAdmin) ...[
+            const SizedBox(width: 8),
+            _ActionPill(
+              asset: GlassAssets.receiptRupee,
+              label: 'Pay',
+              color: AppColors.primary,
+              background: _violetSoft,
+              border: _violetBorder,
+              onTap: () => widget.onPay(member),
+            ),
           ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Compact "Record" action on one rent period.
+class _RecordPill extends StatelessWidget {
+  const _RecordPill({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return PressScale(
+      child: GestureDetector(
+        onTap: onTap,
+        behavior: HitTestBehavior.opaque,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          decoration: BoxDecoration(
+            color: _violetSoft,
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: const Text(
+            'Record',
+            style: TextStyle(
+              color: AppColors.primary,
+              fontSize: 11.5,
+              fontWeight: FontWeight.w700,
+              height: 1.1,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Frosted footer pill: glass mark + label over a soft tinted surface.
+class _ActionPill extends StatelessWidget {
+  const _ActionPill({
+    required this.asset,
+    required this.label,
+    required this.color,
+    required this.background,
+    required this.border,
+    required this.onTap,
+    this.iconSize = 15,
+    this.padding = const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+    this.gap = 5,
+  });
+
+  final String asset;
+  final String label;
+  final Color color;
+  final Color background;
+  final Color border;
+  final VoidCallback onTap;
+  final double iconSize;
+  final EdgeInsetsGeometry padding;
+  final double gap;
+
+  @override
+  Widget build(BuildContext context) {
+    return PressScale(
+      child: GestureDetector(
+        onTap: onTap,
+        behavior: HitTestBehavior.opaque,
+        child: Container(
+          padding: padding,
+          decoration: BoxDecoration(
+            color: background,
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: border),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              GlassAsset(asset, size: iconSize),
+              SizedBox(width: gap),
+              Text(
+                label,
+                style: TextStyle(
+                  color: color,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  height: 1.1,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

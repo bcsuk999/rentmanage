@@ -944,12 +944,17 @@ class OverdueMember {
     required this.periods,
     this.currentPending = 0,
     this.roomId = '',
+    this.avatarUrl,
   });
 
   final String memberId;
   final String name;
   final String mobile;
   final String roomNumber;
+
+  /// Short-lived signed URL for the member's photo, or null when they have
+  /// none. The card falls back to the soft initial avatar.
+  final String? avatarUrl;
 
   /// Id of the room the member lives in, when known. Lets the overdue card
   /// open the member page (to fix a missing phone number, for example).
@@ -982,6 +987,7 @@ class OverdueMember {
           )
           .toList(),
       currentPending: asDouble(json['currentPending']),
+      avatarUrl: json['avatarUrl'] as String?,
     );
   }
 }
@@ -1088,13 +1094,21 @@ class OverdueReport {
           if (isLast) thisMonthAmt = remaining; // remainder lands on last month
           remaining -= thisMonthAmt;
 
+          // Whatever of the month's rent is not still pending counts as paid.
+          // The rooms snapshot only carries the overdue total, so for a fully
+          // unpaid month this is 0 and for a partially paid one it is the
+          // difference (e.g. ₹5,000 rent with ₹500 overdue → ₹4,500 paid).
+          final thisMonthPaid = thisMonthAmt < monthlyRent
+              ? monthlyRent - thisMonthAmt
+              : 0.0;
+
           periods.add(
             OverduePeriod(
               id: '${m.id}-$i',
               start: monthStart,
               end: effectiveEnd,
               rent: monthlyRent,
-              paid: 0,
+              paid: thisMonthPaid,
               pending: thisMonthAmt,
             ),
           );
@@ -1111,6 +1125,7 @@ class OverdueReport {
             totalOverdue: totalOverdue,
             periods: periods,
             currentPending: m.pending,
+            avatarUrl: m.avatarUrl,
           ),
         );
       }
@@ -1703,6 +1718,11 @@ class MemberProfile {
   String get aadhaar => '${member['aadhaarNumber'] ?? ''}';
   String get parentName => '${member['parentName'] ?? ''}';
   String get parentMobile => '${member['parentMobile'] ?? ''}';
+
+  /// Free-form notes kept on the member. The server appends the note typed
+  /// while vacating or waiving debt with a `[Vacated]` / `[Waived]` tag.
+  String get notes => '${member['notes'] ?? ''}';
+
   String get status => '${member['status'] ?? 'active'}';
   bool get isActive => status.toLowerCase() == 'active';
   DateTime? get vacatingDate => _asDate(member['vacatingDate']);

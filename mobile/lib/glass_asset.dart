@@ -91,6 +91,53 @@ class StateAssets {
   static const appLatest = 'assets/states/state_app_latest.svg';
 }
 
+/// Payment method marks: one frosted glass tile per method label the API
+/// accepts (Cash, UPI, Bank Transfer, Other).
+class PaymentModeAssets {
+  PaymentModeAssets._();
+
+  static const cash = 'assets/icons/payment_mode_cash.svg';
+  static const upi = 'assets/icons/payment_mode_upi.svg';
+  static const bank = 'assets/icons/payment_mode_bank.svg';
+  static const other = 'assets/icons/payment_mode_other.svg';
+
+  /// Asset for a payment method label, falling back to the "Other" wallet.
+  static String forMethod(String method) {
+    switch (method) {
+      case 'Cash':
+        return cash;
+      case 'UPI':
+        return upi;
+      case 'Bank Transfer':
+        return bank;
+      default:
+        return other;
+    }
+  }
+}
+
+/// Room status marks: one frosted glass tile per status (Empty, Occupied,
+/// Maintenance), matching the labels in `roomStatuses`.
+class RoomStatusAssets {
+  RoomStatusAssets._();
+
+  static const empty = 'assets/icons/room_status_empty.svg';
+  static const occupied = 'assets/icons/room_status_occupied.svg';
+  static const maintenance = 'assets/icons/room_status_maintenance.svg';
+
+  /// Asset for a room status label, matched case-insensitively.
+  static String forStatus(String status) {
+    switch (status.toLowerCase()) {
+      case 'occupied':
+        return occupied;
+      case 'maintenance':
+        return maintenance;
+      default:
+        return empty;
+    }
+  }
+}
+
 /// Renders one glass SVG at an exact square size. Set [semanticLabel] only when
 /// the image carries meaning on its own; icon rows keep it decorative.
 class GlassAsset extends StatelessWidget {

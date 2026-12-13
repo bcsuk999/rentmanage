@@ -6,11 +6,22 @@ import 'motion.dart';
 
 /// A single label/value row on a success screen.
 class SuccessDetail {
-  const SuccessDetail({required this.label, required this.value, this.icon});
+  const SuccessDetail({
+    required this.label,
+    required this.value,
+    this.icon,
+    this.iconColor,
+    this.valueColor,
+  });
 
   final String label;
   final String value;
   final IconData? icon;
+
+  /// Optional tint for the leading icon and the value, used to mark a status
+  /// row (for example a green check for a completed KYC).
+  final Color? iconColor;
+  final Color? valueColor;
 }
 
 /// One filled primary action, outlined secondary actions, and a text-only way
@@ -172,7 +183,8 @@ class SuccessView extends StatelessWidget {
                               Icon(
                                 details[i].icon,
                                 size: 15,
-                                color: AppColors.primary,
+                                color:
+                                    details[i].iconColor ?? AppColors.primary,
                               ),
                               const SizedBox(width: 8),
                             ],
@@ -191,10 +203,12 @@ class SuccessView extends StatelessWidget {
                               child: Text(
                                 details[i].value,
                                 textAlign: TextAlign.end,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 12.5,
                                   fontWeight: FontWeight.w700,
-                                  color: AppColors.mainText,
+                                  color:
+                                      details[i].valueColor ??
+                                      AppColors.mainText,
                                 ),
                               ),
                             ),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'app_theme.dart';
+import 'motion.dart';
 
 /// Keeps the picker from shrinking to a tiny strip when it only has a few
 /// options, so it always reads as a proper selection sheet.
@@ -155,6 +156,57 @@ class SelectionCard extends StatelessWidget {
                 ),
               ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Tappable field styled like the payment drawer's Method field: the current
+/// value with a down arrow that opens a [showSelectionSheet] picker.
+class SelectionField extends StatelessWidget {
+  const SelectionField({
+    super.key,
+    required this.value,
+    required this.onTap,
+    this.labelText,
+    this.prefixIcon,
+    this.placeholder = false,
+  });
+
+  final String value;
+  final VoidCallback? onTap;
+  final String? labelText;
+  final Widget? prefixIcon;
+
+  /// Dims the value when nothing has been picked yet.
+  final bool placeholder;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return PressScale(
+      enabled: onTap != null,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: InputDecorator(
+          decoration: InputDecoration(
+            labelText: labelText,
+            prefixIcon: prefixIcon,
+            suffixIcon: const Icon(Icons.keyboard_arrow_down),
+            enabled: onTap != null,
+          ),
+          child: Text(
+            value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: placeholder
+                ? theme.textTheme.bodyLarge?.copyWith(
+                    color: AppColors.secondaryText,
+                  )
+                : theme.textTheme.bodyLarge,
           ),
         ),
       ),

@@ -740,9 +740,17 @@ class _MemberFormPageState extends State<MemberFormPage> {
           ),
           if (!widget.isEdit)
             SuccessDetail(
-              label: 'Aadhaar',
-              value: saved.documentsPending ? 'Upload pending' : 'Uploaded',
-              icon: Icons.badge_outlined,
+              label: 'Member KYC',
+              value: saved.documentsPending ? 'Pending' : 'Complete',
+              icon: saved.documentsPending
+                  ? Icons.error_outline
+                  : Icons.check_circle,
+              iconColor: saved.documentsPending
+                  ? AppColors.warning
+                  : AppColors.success,
+              valueColor: saved.documentsPending
+                  ? AppColors.warning
+                  : AppColors.success,
             ),
         ],
         onBack: () => Navigator.of(context).pop(result(MemberSavedNext.done)),

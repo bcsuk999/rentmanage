@@ -1,0 +1,18 @@
+Payment History and Overdue
+- Payment History page redesigned with a cleaner list, summary and filters.
+- Overdue page rebuilt for quicker review of pending rent.
+
+Change Password
+- New Change Password screen design with a dedicated hero illustration.
+
+Visuals
+- New payment-mode icons (UPI, cash, bank, other) and room-status icons
+  (occupied, empty, maintenance).
+- Glass asset and theme polish across widgets, forms and success screens.
+
+Member details
+- Member details and PDF export refinements (portrait export layout,
+  payment records continue on the same sheet).
+
+Under the hood
+- Selection sheet, room form, payment drawer and API helpers updated.

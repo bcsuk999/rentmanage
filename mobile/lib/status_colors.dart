@@ -80,6 +80,9 @@ List<BoxShadow>? memberGlow(String status) {
   ];
 }
 
+/// Room statuses accepted by the API, in the order shown in pickers.
+const List<String> roomStatuses = ['Empty', 'Occupied', 'Maintenance'];
+
 Color roomStatusColor(String status) {
   switch (status.toLowerCase()) {
     case 'occupied':

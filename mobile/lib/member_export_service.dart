@@ -236,11 +236,11 @@ Future<Uint8List> buildMemberDetailsPdf(
   final logo = await loadReportLogo();
 
   final pdf = pw.Document();
-  // One landscape flow for every page so widths match and payment records
-  // continue after the member details (a new page is added only when needed).
+  // One portrait flow for every page so payment records continue after the
+  // member details (a new page is added only when needed).
   pdf.addPage(
     pw.MultiPage(
-      pageFormat: PdfPageFormat.a4.landscape,
+      pageFormat: PdfPageFormat.a4,
       margin: const pw.EdgeInsets.symmetric(horizontal: 28, vertical: 24),
       maxPages: 200,
       footer: (context) => pw.Row(
@@ -353,6 +353,22 @@ Future<Uint8List> buildMemberDetailsPdf(
           ),
           child: pw.Column(children: detailRows),
         ),
+        if (profile.notes.trim().isNotEmpty) ...[
+          sectionTitle('Remarks'),
+          pw.Container(
+            width: double.infinity,
+            padding: const pw.EdgeInsets.all(8),
+            decoration: pw.BoxDecoration(
+              color: soft,
+              borderRadius: pw.BorderRadius.circular(4),
+              border: pw.Border.all(color: line, width: 0.5),
+            ),
+            child: pw.Text(
+              profile.notes.trim(),
+              style: pw.TextStyle(font: font, fontSize: 9),
+            ),
+          ),
+        ],
         sectionTitle('Rent summary'),
         pw.Wrap(
           spacing: 8,
@@ -398,28 +414,28 @@ Future<Uint8List> buildMemberDetailsPdf(
             pw.Expanded(child: imageBlock('Aadhaar back', aadhaarBack)),
           ],
         ),
+        // Payment records continue the sheet under a quiet divider and a
+        // small gray label instead of a second report header.
+        pw.SizedBox(height: 14),
+        pw.Container(height: 0.5, color: line),
         pw.SizedBox(height: 6),
-        if (payments != null && payments.rows.isNotEmpty)
-          // Same report format as the Payments export; flows on and adds pages
-          // only when the content needs them.
-          ...pdfReportBody(
+        if (payments != null && payments.rows.isNotEmpty) ...[
+          pw.Text('Payment records', style: small),
+          pw.SizedBox(height: 6),
+          pdfReportTable(
             payments,
             font: font,
-            smallStyle: small,
             cellStyle: small,
             moneyText: (raw) =>
                 money(double.tryParse(raw.replaceAll(',', '')) ?? 0),
-            logo: logo,
-          )
-        else ...[
-          sectionTitle('Payment records'),
+          ),
+        ] else
           pw.Text(
             payments == null
                 ? 'Payment records could not be loaded.'
                 : 'No payments recorded yet.',
             style: small,
           ),
-        ],
       ],
     ),
   );

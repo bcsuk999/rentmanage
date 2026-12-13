@@ -121,6 +121,49 @@ class GlassInitialAvatar extends StatelessWidget {
   }
 }
 
+/// Soft emerald initial avatar: #DCFCE7 fill, #15803D w800 initial, and the
+/// member photo on top when one is available. Shared by the home page member
+/// rows and the payment receipt cards so both read the same.
+class SoftInitialAvatar extends StatelessWidget {
+  const SoftInitialAvatar({
+    super.key,
+    required this.name,
+    this.size = 38,
+    this.avatarUrl,
+  });
+
+  final String name;
+  final double size;
+  final String? avatarUrl;
+
+  String get _initial {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty || trimmed == '-') return '?';
+    return trimmed[0].toUpperCase();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final url = avatarUrl;
+    final hasPhoto = url != null && url.isNotEmpty;
+    return CircleAvatar(
+      radius: size / 2,
+      backgroundColor: AppColors.successSoft,
+      foregroundImage: hasPhoto ? NetworkImage(url) : null,
+      onForegroundImageError: hasPhoto ? (_, _) {} : null,
+      child: Text(
+        _initial,
+        style: TextStyle(
+          color: AppColors.success,
+          fontSize: size * 0.4,
+          fontWeight: FontWeight.w800,
+          height: 1,
+        ),
+      ),
+    );
+  }
+}
+
 /// Compact member rent row used on room cards and detail screens.
 /// A single customer row in the Khata-style list: soft initial avatar, name with
 /// a quiet meta line, and the balance pinned right with a small caption above it.
@@ -205,17 +248,7 @@ class MemberRow extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(12, 9, 8, 9),
           child: Row(
             children: [
-              CircleAvatar(
-                radius: 17,
-                backgroundColor: Colors.transparent,
-                foregroundImage: avatarUrl == null || avatarUrl!.isEmpty
-                    ? null
-                    : NetworkImage(avatarUrl!),
-                onForegroundImageError: avatarUrl == null || avatarUrl!.isEmpty
-                    ? null
-                    : (_, _) {},
-                child: GlassInitialAvatar(name: name, size: 34),
-              ),
+              SoftInitialAvatar(name: name, size: 34, avatarUrl: avatarUrl),
               const SizedBox(width: 10),
               Expanded(
                 child: Column(
@@ -268,10 +301,7 @@ class MemberRow extends StatelessWidget {
                     Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const GlassAsset(
-                          GlassAssets.successTick,
-                          size: 24,
-                        ),
+                        const GlassAsset(GlassAssets.successTick, size: 24),
                         const SizedBox(width: 4),
                         Text(
                           'Paid',
@@ -290,10 +320,7 @@ class MemberRow extends StatelessWidget {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           if (awaiting && showPendingTick) ...[
-                            const GlassAsset(
-                              GlassAssets.pendingTick,
-                              size: 24,
-                            ),
+                            const GlassAsset(GlassAssets.pendingTick, size: 24),
                             const SizedBox(width: 4),
                           ],
                           Text(
@@ -1139,10 +1166,7 @@ class PrismFanCardBackground extends StatelessWidget {
   Widget build(BuildContext context) {
     return ClipRRect(
       borderRadius: BorderRadius.circular(16),
-      child: CustomPaint(
-        painter: const _PrismFanPainter(),
-        child: child,
-      ),
+      child: CustomPaint(painter: const _PrismFanPainter(), child: child),
     );
   }
 }
@@ -1169,11 +1193,17 @@ class _PrismFanRay {
 class _PrismFanPainter extends CustomPainter {
   const _PrismFanPainter();
 
+  /// Where the fan originates, as a fraction of the card size beyond its
+  /// top-right corner. The origin sits off-screen so the beams enter the card
+  /// already spread wide instead of converging on the corner itself.
+  static const double _apexOverflowX = 0.55;
+  static const double _apexOverflowY = 0.75;
+
   static const List<_PrismFanRay> _rays = [
     // Widest back beam: primary violet.
     _PrismFanRay(
       color: AppColors.primary,
-      spread: 0.36,
+      spread: 0.72,
       offset: -0.10,
       startOpacity: 0.11,
       endOpacity: 0.02,
@@ -1181,7 +1211,7 @@ class _PrismFanPainter extends CustomPainter {
     // Middle overlapping beam: sky blue.
     _PrismFanRay(
       color: AppColors.sky,
-      spread: 0.24,
+      spread: 0.48,
       offset: 0.0,
       startOpacity: 0.09,
       endOpacity: 0.01,
@@ -1189,7 +1219,7 @@ class _PrismFanPainter extends CustomPainter {
     // Tightest foreground beam: success green.
     _PrismFanRay(
       color: AppColors.success,
-      spread: 0.12,
+      spread: 0.24,
       offset: 0.08,
       startOpacity: 0.07,
       endOpacity: 0.0,
@@ -1200,11 +1230,18 @@ class _PrismFanPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty) return;
 
-    final apex = Offset(size.width, 0);
-    final diagonal = Offset(-size.width, size.height);
+    // Origin beyond the top-right corner so no ray converges inside the card.
+    final apex = Offset(
+      size.width * (1 + _apexOverflowX),
+      -size.height * _apexOverflowY,
+    );
+    // Aim the fan across the card toward its bottom-left edge.
+    final target = Offset(-size.width * 0.1, size.height);
+    final diagonal = target - apex;
     final baseAngle = math.atan2(diagonal.dy, diagonal.dx);
     final length = diagonal.distance * 1.3;
-    final fadeRect = Offset.zero & size;
+    // Fade from the off-screen origin to the card's bottom-left corner.
+    final fadeRect = Rect.fromLTRB(0, apex.dy, apex.dx, size.height);
 
     for (final ray in _rays) {
       final startAngle = baseAngle + ray.offset - ray.spread / 2;

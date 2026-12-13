@@ -6,9 +6,9 @@ import 'export_service.dart';
 import 'filter_bottom_sheet.dart';
 import 'glass_asset.dart';
 import 'motion.dart';
-import 'payment_allocation.dart';
 import 'receipt_card_widget.dart';
 import 'receipt_formatter.dart';
+import 'selection_sheet.dart';
 import 'status_colors.dart';
 import 'widgets.dart';
 
@@ -241,6 +241,7 @@ class PaymentHistoryList extends StatefulWidget {
     this.roomId,
     this.roomNumber,
     this.scopeLabel,
+    this.memberAvatarUrl,
     this.embedded = false,
     this.showFilters = true,
   });
@@ -252,6 +253,10 @@ class PaymentHistoryList extends StatefulWidget {
   final String? roomId;
   final String? roomNumber;
   final String? scopeLabel;
+
+  /// Photo of the member these records belong to, when the caller has one
+  /// (Member Details). The receipt card falls back to the initial avatar.
+  final String? memberAvatarUrl;
 
   /// When true: shrink-wrapped, no pull-to-refresh (parent scrolls).
   final bool embedded;
@@ -326,7 +331,10 @@ class PaymentHistoryListState extends State<PaymentHistoryList> {
 
   /// Fetches every record matching the current filters for download. Uses the
   /// same paged endpoint as the list, so no backend change is required.
-  Future<ExportTable?> buildExportTable() async {
+  ///
+  /// [memberPdf] drops the Room, Member and Phone columns: the member details
+  /// PDF already identifies the member at the top of the document.
+  Future<ExportTable?> buildExportTable({bool memberPdf = false}) async {
     final rows = <PaymentRecord>[];
     try {
       var page = 1;
@@ -367,11 +375,11 @@ class PaymentHistoryListState extends State<PaymentHistoryList> {
     return ExportTable(
       title: 'Payment Records',
       fileNamePrefix: 'payments',
-      headers: const [
+      headers: [
         'Date',
-        'Room',
-        'Member',
-        'Phone',
+        if (!memberPdf) 'Room',
+        if (!memberPdf) 'Member',
+        if (!memberPdf) 'Phone',
         'Method',
         'Amount',
         'Allocation',
@@ -382,9 +390,9 @@ class PaymentHistoryListState extends State<PaymentHistoryList> {
           .map(
             (r) => <String>[
               exportDate(r.dateIso, r.createdAtIso),
-              r.roomNumber,
-              r.memberName,
-              r.memberMobile,
+              if (!memberPdf) r.roomNumber,
+              if (!memberPdf) r.memberName,
+              if (!memberPdf) r.memberMobile,
               r.method,
               r.amount.toStringAsFixed(0),
               allocationCell(r),
@@ -403,18 +411,20 @@ class PaymentHistoryListState extends State<PaymentHistoryList> {
         if (_searchQuery.isNotEmpty) 'Search: $_searchQuery',
       ],
       summary: {'Records': '${rows.length}', 'Total collected': inr(total)},
-      moneyColumns: const {5},
-      columnWeights: const {
-        0: 1.4,
-        1: 1.0,
-        2: 1.4,
-        3: 1.4,
-        4: 1.0,
-        5: 1.2,
-        6: 4.0,
-        7: 1.4,
-        8: 1.5,
-      },
+      moneyColumns: {memberPdf ? 2 : 5},
+      columnWeights: memberPdf
+          ? const {0: 1.4, 1: 1.0, 2: 1.2, 3: 4.0, 4: 1.4, 5: 1.5}
+          : const {
+              0: 1.4,
+              1: 1.0,
+              2: 1.4,
+              3: 1.4,
+              4: 1.0,
+              5: 1.2,
+              6: 4.0,
+              7: 1.4,
+              8: 1.5,
+            },
     );
   }
 
@@ -707,7 +717,7 @@ class PaymentHistoryListState extends State<PaymentHistoryList> {
             offset: MotionDistance.base,
             child: _PaymentCard(
               record: _rows[index],
-              compactCard: widget.embedded,
+              avatarUrl: widget.memberAvatarUrl,
             ),
           ),
         );
@@ -805,13 +815,12 @@ class _FilterButton extends StatelessWidget {
 }
 
 class _PaymentCard extends StatefulWidget {
-  const _PaymentCard({required this.record, this.compactCard = false});
+  const _PaymentCard({required this.record, this.avatarUrl});
 
   final PaymentRecord record;
 
-  /// When true (member details page) the expanded card shows only Method, Note
-  /// and Allocation. When false (global payment page) it shows the full set.
-  final bool compactCard;
+  /// Member photo when the caller has one; the initial avatar is the fallback.
+  final String? avatarUrl;
 
   @override
   State<_PaymentCard> createState() => _PaymentCardState();
@@ -828,277 +837,57 @@ class _PaymentCardState extends State<_PaymentCard> {
   Future<void> _shareReceipt() =>
       sharePaymentReceipt(context, data: ReceiptData.fromPayment(record));
 
-  /// Bordered share tile matching the overdue page's Remind button: image on
-  /// top, label underneath. With [wide] it becomes a rectangular bar with the
-  /// icon beside the label, used inside the expanded member-details card.
-  Widget _shareButton({bool wide = false}) {
-    return PressScale(
-      child: OutlinedButton(
-        onPressed: _shareReceipt,
-        style: OutlinedButton.styleFrom(
-          foregroundColor: AppColors.primary,
-          side: const BorderSide(color: AppColors.border),
-          padding: wide
-              ? const EdgeInsets.symmetric(horizontal: 8, vertical: 4)
-              : const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-          minimumSize: wide ? const Size(0, 36) : const Size(46, 48),
-          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-        ),
-        child: wide
-            ? const Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  GlassAsset(GlassAssets.whatsappShare, size: 26),
-                  SizedBox(width: 6),
-                  Text(
-                    'Share receipt',
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-                  ),
-                ],
-              )
-            : const Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  GlassAsset(GlassAssets.whatsappShare, size: 30),
-                  SizedBox(height: 1),
-                  Text(
-                    'Share',
-                    style: TextStyle(
-                      fontSize: 9,
-                      height: 1,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ],
-              ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
-    return widget.compactCard ? _buildCompact(context) : _buildFull(context);
-  }
-
-  /// Compact card used on the member details page: Amount, Time and (on
-  /// expand) Method, Note and Allocation. No member name ribbon, since the
-  /// whole page is already about one member.
-  Widget _buildCompact(BuildContext context) {
-    final theme = Theme.of(context);
-    final time = _paymentTime();
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: _toggle,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 8, 8, 12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  Expanded(
-                    child: Row(
-                      children: [
-                        const GlassAsset(
-                          GlassAssets.receiptRupee,
-                          size: 32,
-                        ),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: Text(
-                            time,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: AppColors.secondaryText,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    'Paid: ',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.secondaryText,
-                    ),
-                  ),
-                  const SizedBox(width: 4),
-                  Text(
-                    inr(record.amount),
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.success,
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: _expanded ? 'Hide details' : 'Show details',
-                    visualDensity: VisualDensity.compact,
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints.tightFor(width: 30),
-                    icon: Icon(
-                      _expanded ? Icons.expand_less : Icons.expand_more,
-                      size: 20,
-                      color: AppColors.secondaryText,
-                    ),
-                    onPressed: _toggle,
-                  ),
-                ],
-              ),
-              if (_expanded) ...[
-                const SizedBox(height: 8),
-                const Divider(height: 1),
-                const SizedBox(height: 10),
-                _detailRow(theme, 'Method', record.method),
-                if (record.notes.isNotEmpty)
-                  _detailRow(theme, 'Note', record.notes),
-                _allocationRows(context, theme),
-                const SizedBox(height: 10),
-                SizedBox(
-                  width: double.infinity,
-                  child: _shareButton(wide: true),
-                ),
-              ],
-            ],
-          ),
+    final timestamp = _paymentTime();
+    final rentPeriod = _rentPeriod();
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(16),
+      child: Container(
+        decoration: BoxDecoration(
+          color: AppColors.card,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: AppColors.border),
         ),
-      ),
-    );
-  }
-
-  /// Original full card for the global Payment Records page.
-  Widget _buildFull(BuildContext context) {
-    final theme = Theme.of(context);
-    final time = _paymentTime();
-    final rentPeriod = record.periodStartIso.isEmpty
-        ? '-'
-        : '${fmtDateShortIso(record.periodStartIso)} – ${fmtDateShortIso(record.periodEndIso)}';
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: _toggle,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        child: Stack(
           children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 6,
-                      ),
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          colors: [
-                            AppColors.primary,
-                            AppColors.primary.withValues(alpha: 0.7),
-                          ],
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                        ),
-                        borderRadius: const BorderRadius.only(
-                          bottomRight: Radius.circular(20),
-                        ),
-                      ),
-                      child: Text(
-                        record.memberName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w800,
-                          color: Colors.white,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.only(right: 4),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        'Paid :',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.secondaryText,
-                        ),
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        inr(record.amount),
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.success,
-                        ),
-                      ),
-                      PressScale(
-                        child: IconButton(
-                          tooltip: _expanded ? 'Hide details' : 'Show details',
-                          visualDensity: VisualDensity.compact,
-                          icon: Icon(
-                            _expanded ? Icons.expand_less : Icons.expand_more,
-                            size: 20,
-                            color: AppColors.secondaryText,
-                          ),
-                          onPressed: _toggle,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+            // Emerald edge: a completed payment, marked like a receipt stub.
+            Positioned(
+              left: 0,
+              top: 0,
+              bottom: 0,
+              child: Container(width: 4, color: AppColors.success),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(14, 8, 8, 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
+            Material(
+              color: Colors.transparent,
+              child: InkWell(
+                onTap: _toggle,
+                splashFactory: NoSplash.splashFactory,
+                highlightColor: Colors.transparent,
+                hoverColor: Colors.transparent,
+                focusColor: Colors.transparent,
+                child: Padding(
+                  padding: const EdgeInsets.only(left: 4),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      const GlassAsset(
-                        GlassAssets.receiptRupee,
-                        size: 32,
+                      _summary(),
+                      AnimatedSize(
+                        duration: MotionDuration.fast,
+                        curve: MotionCurve.smoothOut,
+                        alignment: Alignment.topCenter,
+                        child: _expanded
+                            ? _receiptDetails(rentPeriod)
+                            : const SizedBox(width: double.infinity),
                       ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          time,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: AppColors.secondaryText,
-                          ),
-                        ),
+                      const Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 14),
+                        child: DottedDivider(),
                       ),
-                      Padding(
-                        padding: const EdgeInsets.only(right: 4),
-                        child: _shareButton(),
-                      ),
+                      _footer(timestamp),
                     ],
                   ),
-                  if (_expanded) ...[
-                    const SizedBox(height: 8),
-                    const Divider(height: 1),
-                    const SizedBox(height: 10),
-                    _detailRow(theme, 'Room', record.roomNumber),
-                    if (record.memberMobile.isNotEmpty)
-                      _detailRow(theme, 'Phone', record.memberMobile),
-                    _detailRow(theme, 'Rent period', rentPeriod),
-                    _detailRow(theme, 'Method', record.method),
-                    if (record.notes.isNotEmpty)
-                      _detailRow(theme, 'Note', record.notes),
-                    _allocationRows(context, theme),
-                  ],
-                ],
+                ),
               ),
             ),
           ],
@@ -1107,124 +896,411 @@ class _PaymentCardState extends State<_PaymentCard> {
     );
   }
 
-  /// 'HH:mm  ·  date' from the payment's own date, falling back to saved time.
-  String _paymentTime() {
-    final clock = fmtTimeIso(record.createdAtIso);
-    final createdAt = DateTime.tryParse(record.createdAtIso)?.toLocal();
-    final paymentDate = record.dateIso.isEmpty && createdAt != null
-        ? fmtDateMedium(createdAt)
-        : fmtDateIso(record.dateIso);
-    return clock.isEmpty ? paymentDate : '$clock  ·  $paymentDate';
-  }
-
-  Widget _detailRow(ThemeData theme, String label, String value) {
+  /// The always-visible receipt head: who paid, their room, how much and how.
+  Widget _summary() {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
+      padding: const EdgeInsets.fromLTRB(14, 12, 12, 11),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          _avatar(),
+          const SizedBox(width: 10),
           Expanded(
-            child: Text(
-              label,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: AppColors.secondaryText,
-              ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  record.memberName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.mainText,
+                    height: 1.2,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  'Room ${record.roomNumber}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.secondaryText,
+                    height: 1.2,
+                  ),
+                ),
+              ],
             ),
           ),
-          Text(
-            ':',
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: AppColors.secondaryText,
-            ),
-          ),
-          Expanded(
-            child: Text(
-              value,
-              textAlign: TextAlign.right,
-              style: theme.textTheme.bodySmall?.copyWith(
-                fontWeight: FontWeight.w600,
+          const SizedBox(width: 8),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'Paid',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
+                  color: AppColors.secondaryText,
+                  height: 1.2,
+                ),
               ),
-            ),
+              const SizedBox(width: 4),
+              // The method reads as its frosted glass mark instead of a word:
+              // the expanded receipt still spells the method out in full.
+              GlassAsset(PaymentModeAssets.forMethod(record.method), size: 20),
+              const Text(
+                ' : ',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w500,
+                  color: AppColors.secondaryText,
+                  height: 1.2,
+                ),
+              ),
+              Text(
+                inr(record.amount),
+                maxLines: 1,
+                style: const TextStyle(
+                  fontSize: 15.5,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.success,
+                  height: 1.15,
+                ),
+              ),
+              const SizedBox(width: 2),
+              AnimatedRotation(
+                turns: _expanded ? 0.5 : 0,
+                duration: MotionDuration.fast,
+                curve: MotionCurve.smoothOut,
+                child: const Icon(
+                  Icons.expand_more,
+                  size: 21,
+                  color: AppColors.secondaryText,
+                ),
+              ),
+            ],
           ),
         ],
       ),
     );
   }
 
-  Widget _allocationRows(BuildContext context, ThemeData theme) {
-    if (record.allocations.isNotEmpty) {
-      return Column(
-        children: [
-          const SizedBox(height: 4),
-          _allocationBreakdown(context, theme),
-        ],
-      );
-    }
-    if (record.allocOverdue != null) {
-      return Column(
-        children: [
-          const SizedBox(height: 8),
-          _detailRow(
-            theme,
-            'Allocation',
-            'Overdue ${inr(record.allocOverdue!)} · Current ${inr(record.allocCurrent ?? 0)}',
-          ),
-        ],
-      );
-    }
-    return const SizedBox.shrink();
+  Widget _avatar() {
+    final url = widget.avatarUrl;
+    final hasPhoto = url != null && url.isNotEmpty;
+    return CircleAvatar(
+      radius: 19,
+      backgroundColor: Colors.transparent,
+      foregroundImage: hasPhoto ? NetworkImage(url) : null,
+      onForegroundImageError: hasPhoto ? (_, _) {} : null,
+      child: GlassInitialAvatar(name: record.memberName, size: 38),
+    );
   }
 
-  /// Per-cycle split of what this payment actually paid for - the same view the
-  /// record-payment drawer shows before saving. Rows come back from the server
-  /// in allocation order (oldest overdue cycle first), so they are shown as-is.
-  Widget _allocationBreakdown(BuildContext context, ThemeData theme) {
-    final allocations = record.allocations;
-    final overdueCount = allocations.where((a) => a.overdue).length;
-    final toOverdue = allocations
-        .where((a) => a.overdue)
-        .fold<double>(0, (s, a) => s + a.amount);
+  /// The receipt stub revealed under the summary: metadata grid, perforation
+  /// and the allocation breakdown.
+  Widget _receiptDetails(String rentPeriod) {
+    final allocationRows = _allocationLines();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(height: 1, color: AppColors.border),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _meta('Room', record.roomNumber),
+                        const SizedBox(height: 10),
+                        _meta(
+                          'Phone',
+                          record.memberMobile.isEmpty
+                              ? '–'
+                              : record.memberMobile,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _meta('Current Rent Period', rentPeriod),
+                        const SizedBox(height: 10),
+                        _meta('Payment Method', record.method),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              if (record.notes.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                _meta('Note', record.notes.trim()),
+              ],
+              if (allocationRows.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                const DottedDivider(),
+                const SizedBox(height: 12),
+                _allocationBox(allocationRows),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _meta(String label, String value) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: const TextStyle(
+            fontSize: 12.5,
+            fontWeight: FontWeight.w600,
+            color: AppColors.secondaryText,
+            height: 1.2,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          value.isEmpty ? '–' : value,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(
+            fontSize: 12.5,
+            fontWeight: FontWeight.w700,
+            color: AppColors.mainText,
+            height: 1.25,
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// Per-cycle credits for the breakdown box: the saved ledger first, then the
+  /// summed overdue/current split on older payments.
+  List<({String label, double amount, bool overdue})> _allocationLines() {
+    final rows = <({String label, double amount, bool overdue})>[];
+    for (final a in record.allocations) {
+      if (a.amount <= 0) continue;
+      rows.add((
+        label: _allocationPeriod(a.periodStartIso, a.periodEndIso),
+        amount: a.amount,
+        overdue: a.overdue,
+      ));
+    }
+    if (rows.isEmpty) {
+      final overdue = record.allocOverdue ?? 0;
+      final current = record.allocCurrent ?? 0;
+      if (overdue > 0) {
+        rows.add((label: 'Overdue dues', amount: overdue, overdue: true));
+      }
+      if (current > 0) {
+        rows.add((
+          label: 'Current rent cycle',
+          amount: current,
+          overdue: false,
+        ));
+      }
+    }
+    return rows;
+  }
+
+  Widget _allocationBox(
+    List<({String label, double amount, bool overdue})> rows,
+  ) {
+    final overdueRows = rows.where((row) => row.overdue);
+    final overdueTotal = overdueRows.fold<double>(
+      0,
+      (sum, row) => sum + row.amount,
+    );
+    final status = overdueRows.isEmpty
+        ? 'Current only'
+        : overdueRows.length == rows.length
+        ? 'All overdue'
+        : '${inr(overdueTotal)} overdue';
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
       decoration: BoxDecoration(
-        color: AppColors.successSoft,
+        color: AppColors.successSoft.withValues(alpha: 0.45),
         borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.successBorder),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Expanded(
+              const Expanded(
                 child: Text(
-                  'Allocation',
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
+                  'Allocation Breakdown',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.mainText,
                   ),
                 ),
               ),
               Text(
-                overdueCount == 0
-                    ? 'Current only'
-                    : overdueCount == allocations.length
-                    ? 'All overdue'
-                    : '${inr(toOverdue)} overdue',
-                style: theme.textTheme.bodySmall?.copyWith(
+                status,
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
                   color: AppColors.secondaryText,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 4),
-          for (final a in allocations)
-            AllocationPeriodRow(
-              label: cycleRangeLabel(a.periodStartIso, a.periodEndIso),
-              amount: a.amount,
-              overdue: a.overdue,
+          const SizedBox(height: 6),
+          for (var i = 0; i < rows.length; i++) ...[
+            if (i > 0) const SizedBox(height: 4),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    rows[i].label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.mainText,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  inr(rows[i].amount),
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    color: rows[i].overdue
+                        ? AppColors.danger
+                        : AppColors.success,
+                  ),
+                ),
+              ],
             ),
+          ],
         ],
       ),
     );
+  }
+
+  /// Persistent receipt footer: the payment stamp in both states, with the
+  /// share pill beside it.
+  Widget _footer(String timestamp) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              timestamp,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: AppColors.secondaryText,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          _sharePill(),
+        ],
+      ),
+    );
+  }
+
+  Widget _sharePill() {
+    return PressScale(
+      child: Material(
+        color: AppColors.successSoft,
+        shape: const StadiumBorder(
+          side: BorderSide(color: AppColors.successBorder),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: _shareReceipt,
+          customBorder: const StadiumBorder(),
+          splashFactory: NoSplash.splashFactory,
+          highlightColor: Colors.transparent,
+          hoverColor: Colors.transparent,
+          focusColor: Colors.transparent,
+          child: const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                GlassAsset(GlassAssets.whatsappShare, size: 21),
+                SizedBox(width: 5),
+                Text(
+                  'Share Receipt',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.success,
+                    height: 1.1,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// '7:01:55 PM · 13 Dec 2026' from the payment's own date and saved clock.
+  String _paymentTime() {
+    final clock = fmtTimeIso(record.createdAtIso);
+    final createdAt = DateTime.tryParse(record.createdAtIso)?.toLocal();
+    final hasPaymentDate =
+        record.dateIso.isNotEmpty && record.dateIso != 'null';
+    final paymentDate = !hasPaymentDate && createdAt != null
+        ? fmtDateMedium(createdAt)
+        : fmtDateIso(record.dateIso);
+    if (clock.isEmpty) {
+      return paymentDate.isEmpty ? 'Date unavailable' : paymentDate;
+    }
+    return paymentDate.isEmpty ? clock : '$clock · $paymentDate';
+  }
+
+  /// '01 Oct 2026' - the year is part of every cycle label on the card.
+  String _dateWithYear(String iso) => iso.isEmpty ? '' : fmtDateIso(iso);
+
+  String _rentPeriod() {
+    final start = _dateWithYear(record.periodStartIso);
+    final end = _dateWithYear(record.periodEndIso);
+    if (start.isEmpty && end.isEmpty) return '–';
+    if (start.isEmpty) return end;
+    if (end.isEmpty) return start;
+    return '$start – $end';
+  }
+
+  /// '11 Aug 2026 - 10 Sep 2026' for one allocation row.
+  String _allocationPeriod(String startIso, String endIso) {
+    final start = _dateWithYear(startIso);
+    final end = _dateWithYear(endIso);
+    if (start.isEmpty && end.isEmpty) return 'Rent period';
+    if (start.isEmpty) return end;
+    if (end.isEmpty) return start;
+    return '$start - $end';
   }
 }

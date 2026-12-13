@@ -14,6 +14,7 @@ class AppColors {
   static const skeleton = Color(0xFFE6EAF1);
   static const success = Color(0xFF15803D);
   static const successSoft = Color(0xFFDCFCE7);
+  static const successBorder = Color(0xFFBBF7D0);
   static const danger = Color(0xFFDC2626);
   static const dangerSoft = Color(0xFFFEE2E2);
   static const warning = Color(0xFFD97706);

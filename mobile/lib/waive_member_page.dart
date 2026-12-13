@@ -171,7 +171,7 @@ class _WaiveMemberPageState extends State<WaiveMemberPage> {
               maxLines: 5,
               textCapitalization: TextCapitalization.sentences,
               decoration: const InputDecoration(
-                labelText: 'Note (optional)',
+                labelText: 'Remark (optional)',
                 alignLabelWithHint: true,
               ),
             ),

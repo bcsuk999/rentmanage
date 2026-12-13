@@ -165,7 +165,7 @@ class _VacateMemberPageState extends State<VacateMemberPage> {
               maxLines: 5,
               textCapitalization: TextCapitalization.sentences,
               decoration: const InputDecoration(
-                labelText: 'Note (optional)',
+                labelText: 'Remark (optional)',
                 alignLabelWithHint: true,
               ),
             ),

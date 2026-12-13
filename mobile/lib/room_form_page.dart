@@ -2,7 +2,10 @@ import 'package:flutter/material.dart';
 
 import 'api.dart';
 import 'app_theme.dart';
+import 'glass_asset.dart';
 import 'motion.dart';
+import 'selection_sheet.dart';
+import 'status_colors.dart';
 import 'success_page.dart';
 
 /// Edit a room on its own page, matching the member edit form. Returns true
@@ -43,6 +46,27 @@ class _RoomFormPageState extends State<RoomFormPage> {
     _capacity.dispose();
     _notes.dispose();
     super.dispose();
+  }
+
+  Future<void> _pickStatus() async {
+    final picked = await showSelectionSheet<String>(
+      context: context,
+      title: 'Room status',
+      options: [
+        for (final status in roomStatuses)
+          SelectionOption(
+            value: status,
+            label: status,
+            leadingWidget: GlassAsset(
+              RoomStatusAssets.forStatus(status),
+              size: 24,
+            ),
+            selected: status == _status,
+          ),
+      ],
+    );
+    if (picked == null || !mounted) return;
+    setState(() => _status = picked);
   }
 
   Future<void> _submit() async {
@@ -181,15 +205,19 @@ class _RoomFormPageState extends State<RoomFormPage> {
               textInputAction: TextInputAction.next,
             ),
             const SizedBox(height: 12),
-            DropdownButtonFormField<String>(
-              initialValue: _status,
-              decoration: const InputDecoration(labelText: 'Status'),
-              items: const [
-                'Empty',
-                'Occupied',
-                'Maintenance',
-              ].map((s) => DropdownMenuItem(value: s, child: Text(s))).toList(),
-              onChanged: (v) => setState(() => _status = v ?? 'Empty'),
+            SelectionField(
+              value: _status,
+              labelText: 'Status',
+              // Mirror the selected status so the field itself shows the
+              // matching tile instead of one generic info icon.
+              prefixIcon: Padding(
+                padding: const EdgeInsets.all(12),
+                child: GlassAsset(
+                  RoomStatusAssets.forStatus(_status),
+                  size: 24,
+                ),
+              ),
+              onTap: _pickStatus,
             ),
             const SizedBox(height: 12),
             TextField(

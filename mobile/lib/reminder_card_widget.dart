@@ -181,7 +181,7 @@ class ReminderCardWidget extends StatelessWidget {
   /// Logical size of the image. Fixed so the captured rectangle looks the
   /// same on every phone, independent of the screen it was rendered on.
   static const double width = 480;
-  static const double height = 360;
+  static const double height = 250;
 
   String get _tenantLabel {
     final name = data.tenantName.trim();

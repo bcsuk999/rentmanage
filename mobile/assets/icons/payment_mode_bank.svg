@@ -1,0 +1,30 @@
+<svg width="64" height="64" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="g_bank" x1="10" y1="6" x2="54" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E0F2FE" stop-opacity="0.95"/>
+      <stop offset="100%" stop-color="#BAE6FD" stop-opacity="0.78"/>
+    </linearGradient>
+    <linearGradient id="s_bank" x1="32" y1="6" x2="32" y2="30" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.85"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.0"/>
+    </linearGradient>
+  </defs>
+  <!-- Frosted glass base squircle -->
+  <rect x="6" y="6" width="52" height="52" rx="16" fill="url(#g_bank)" stroke="#0284C7" stroke-width="1.6"/>
+  <!-- Top frosted specular highlight -->
+  <rect x="7.5" y="7.5" width="49" height="24" rx="14.5" fill="url(#s_bank)"/>
+  <!-- Inner white glass rim -->
+  <rect x="7.6" y="7.6" width="48.8" height="48.8" rx="14.4" stroke="#FFFFFF" stroke-width="1.1" stroke-opacity="0.75"/>
+  
+  <!-- Roof pediment -->
+  <path d="M18 25L32 17.5L46 25H18Z" fill="#0284C7" fill-opacity="0.16" stroke="#0284C7" stroke-width="2.2" stroke-linejoin="round"/>
+  <!-- Pillars -->
+  <path d="M22.5 25V37.5" stroke="#0284C7" stroke-width="2.4" stroke-linecap="round"/>
+  <path d="M28.8 25V37.5" stroke="#0284C7" stroke-width="2.4" stroke-linecap="round"/>
+  <path d="M35.2 25V37.5" stroke="#0284C7" stroke-width="2.4" stroke-linecap="round"/>
+  <path d="M41.5 25V37.5" stroke="#0284C7" stroke-width="2.4" stroke-linecap="round"/>
+  <!-- Base plinth -->
+  <path d="M18 38H46" stroke="#0284C7" stroke-width="2.4" stroke-linecap="round"/>
+  <path d="M16.5 42.5H47.5" stroke="#0284C7" stroke-width="2.4" stroke-linecap="round"/>
+
+</svg>

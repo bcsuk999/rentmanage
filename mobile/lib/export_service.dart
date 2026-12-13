@@ -454,7 +454,7 @@ class _SheetSuccessAnimation extends StatelessWidget {
 /// rows instead of [pw.TableHelper] guarantees one solid header and one global
 /// light-gray/white stripe sequence across all columns, including the nested
 /// grid used for a room name that spans several member rows.
-pw.Widget _pdfReportTable(
+pw.Widget pdfReportTable(
   ExportTable table, {
   required pw.Font font,
   required pw.TextStyle cellStyle,
@@ -744,7 +744,7 @@ List<pw.Widget> pdfReportBody(
       ),
     ],
     pw.SizedBox(height: 12),
-    _pdfReportTable(
+    pdfReportTable(
       table,
       font: font,
       cellStyle: cellStyle,

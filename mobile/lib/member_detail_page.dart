@@ -165,7 +165,7 @@ class _MemberDetailPageState extends State<MemberDetailPage> {
   }
 
   /// One-tap WhatsApp reminder with every unpaid cycle, the total and the
-  /// current due date; the themed image is shared with the text.
+  /// current due date, opened directly in the tenant's chat.
   Future<void> _remindMember(MemberProfile profile) async {
     if (_reminderBusy) return;
     if (!WhatsAppService.hasValidPhone(profile.mobile)) {
@@ -195,15 +195,24 @@ class _MemberDetailPageState extends State<MemberDetailPage> {
         totalDue: totalDue,
         dueDate: reminderDueDateFor(profile),
       );
-      await showRentReminderSheet(
-        context,
-        data: ReminderData(
-          tenantName: profile.name,
-          roomName: roomName,
-          totalDue: totalDue,
-          message: message,
-        ),
+      // Open the tenant's WhatsApp chat directly with the reminder typed in.
+      // Only when WhatsApp cannot be launched fall back to the preview sheet,
+      // which shares the branded image through the system share sheet.
+      final opened = await WhatsAppService.sendTextMessage(
+        rawPhone: profile.mobile,
+        message: message,
       );
+      if (!opened && mounted) {
+        await showRentReminderSheet(
+          context,
+          data: ReminderData(
+            tenantName: profile.name,
+            roomName: roomName,
+            totalDue: totalDue,
+            message: message,
+          ),
+        );
+      }
     } finally {
       _reminderBusy = false;
     }
@@ -342,7 +351,9 @@ class _MemberDetailPageState extends State<MemberDetailPage> {
       exportPdf: () async {
         // The embedded ledger already knows the paging endpoint; ask it for
         // every payment on this member. A failure only drops that section.
-        final payments = await _paymentsKey.currentState?.buildExportTable();
+        final payments = await _paymentsKey.currentState?.buildExportTable(
+          memberPdf: true,
+        );
         await exportMemberDetailsPdf(profile, payments: payments);
       },
     );
@@ -438,6 +449,7 @@ class _MemberDetailPageState extends State<MemberDetailPage> {
             isAdmin: true,
             memberId: widget.memberId,
             memberName: profile.name,
+            memberAvatarUrl: profile.avatarUrl,
             embedded: true,
             showFilters: false,
           ),
@@ -451,126 +463,133 @@ class _MemberDetailPageState extends State<MemberDetailPage> {
     final active = profile.isActive;
     final color = active ? AppColors.success : AppColors.secondaryText;
     return Card(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            Stack(
-              clipBehavior: Clip.none,
-              children: [
-                PressScale(
-                  enabled: profile.avatarUrl != null,
-                  child: GestureDetector(
-                    onTap: profile.avatarUrl == null
-                        ? null
-                        : () => _viewAvatar(profile),
-                    child: CircleAvatar(
-                      radius: 21,
-                      backgroundColor: Colors.transparent,
-                      foregroundImage: profile.avatarUrl == null
-                          ? null
-                          : NetworkImage(profile.avatarUrl!),
-                      onForegroundImageError: profile.avatarUrl == null
-                          ? null
-                          : (_, _) {},
-                      child: GlassInitialAvatar(name: profile.name, size: 42),
-                    ),
-                  ),
-                ),
-                // Black pencil badge on the avatar's bottom-right corner:
-                // tap to add, change or edit the profile photo.
-                Positioned(
-                  right: -2,
-                  bottom: -2,
-                  child: Tooltip(
-                    message: 'Add or edit photo',
-                    child: PressScale(
-                      enabled: !_docsBusy,
-                      child: InkWell(
-                        customBorder: const CircleBorder(),
-                        onTap: _docsBusy
+      child: PrismFanCardBackground(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              // Avatar with a black camera strip along its bottom edge. The
+              // whole stack is clipped to the avatar's circle so the strip
+              // never spills outside the round photo.
+              ClipOval(
+                child: Stack(
+                  children: [
+                    PressScale(
+                      enabled: profile.avatarUrl != null,
+                      child: GestureDetector(
+                        onTap: profile.avatarUrl == null
                             ? null
-                            : () => _uploadImage(MemberImageKind.avatar),
-                        child: Container(
-                          width: 19,
-                          height: 19,
-                          decoration: BoxDecoration(
-                            color: Colors.black,
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: AppColors.card,
-                              width: 1.5,
-                            ),
-                          ),
-                          child: const Icon(
-                            Icons.edit,
-                            size: 10,
-                            color: Colors.white,
+                            : () => _viewAvatar(profile),
+                        child: CircleAvatar(
+                          radius: 21,
+                          backgroundColor: Colors.transparent,
+                          foregroundImage: profile.avatarUrl == null
+                              ? null
+                              : NetworkImage(profile.avatarUrl!),
+                          onForegroundImageError: profile.avatarUrl == null
+                              ? null
+                              : (_, _) {},
+                          child: GlassInitialAvatar(
+                            name: profile.name,
+                            size: 42,
                           ),
                         ),
                       ),
                     ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    profile.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      height: 1.15,
-                    ),
-                  ),
-                  if (profile.mobile.isNotEmpty) ...[
-                    const SizedBox(height: 2),
-                    Text(
-                      '+91 ${profile.mobile}',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: AppColors.secondaryText,
-                        fontSize: 10.5,
-                        height: 1.15,
+                    // Tap the strip to add, change or edit the profile photo.
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      child: Tooltip(
+                        message: 'Add or edit photo',
+                        child: Material(
+                          // Half-transparent black: the photo stays visible
+                          // under the strip.
+                          color: Colors.black.withValues(alpha: 0.5),
+                          child: InkWell(
+                            onTap: _docsBusy
+                                ? null
+                                : () => _uploadImage(MemberImageKind.avatar),
+                            child: SizedBox(
+                              height: 14,
+                              child: Center(
+                                child: Icon(
+                                  // No photo yet: offer the camera. Already
+                                  // has one: offer the pencil.
+                                  profile.avatarUrl == null
+                                      ? Icons.photo_camera
+                                      : Icons.edit,
+                                  size: 9,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                   ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      profile.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        height: 1.15,
+                      ),
+                    ),
+                    if (profile.mobile.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        '+91 ${profile.mobile}',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: AppColors.secondaryText,
+                          fontSize: 10.5,
+                          height: 1.15,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              // Status reads as a bare dot plus its word: the coloured chip made
+              // a small card feel crowded.
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 8,
+                    height: 8,
+                    decoration: BoxDecoration(
+                      color: color,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 5),
+                  Text(
+                    active ? 'Active' : 'Vacated',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: color,
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w600,
+                      height: 1.15,
+                    ),
+                  ),
                 ],
               ),
-            ),
-            const SizedBox(width: 8),
-            // Status reads as a bare dot plus its word: the coloured chip made
-            // a small card feel crowded.
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 8,
-                  height: 8,
-                  decoration: BoxDecoration(
-                    color: color,
-                    shape: BoxShape.circle,
-                  ),
-                ),
-                const SizedBox(width: 5),
-                Text(
-                  active ? 'Active' : 'Vacated',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: color,
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w600,
-                    height: 1.15,
-                  ),
-                ),
-              ],
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -865,6 +884,47 @@ class _MemberDetailPageState extends State<MemberDetailPage> {
                 );
               },
             ),
+            // The remark lives with the facts but spans the full width and
+            // grows with the text: the server appends one tagged line per
+            // vacate/waive, so it must keep its line breaks.
+            if (profile.notes.trim().isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 7,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.background,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: AppColors.border),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Remark',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: AppColors.secondaryText,
+                        fontSize: 9,
+                        height: 1.1,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    SelectableText(
+                      profile.notes.trim(),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        fontSize: 11.5,
+                        height: 1.3,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.mainText,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ],
         ),
       ),

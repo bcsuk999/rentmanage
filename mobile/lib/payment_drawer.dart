@@ -554,9 +554,9 @@ class _PaymentDrawerState extends State<PaymentDrawer> {
           SelectionOption(
             value: method,
             label: method,
-            leadingWidget: const GlassAsset(
-              GlassAssets.receiptRupee,
-              size: 20,
+            leadingWidget: GlassAsset(
+              PaymentModeAssets.forMethod(method),
+              size: 24,
             ),
             selected: method == _method,
           ),
@@ -570,10 +570,11 @@ class _PaymentDrawerState extends State<PaymentDrawer> {
     theme: Theme.of(context),
     value: _method,
     labelText: 'Method',
-    prefixIcon: const Icon(
-      Icons.payments_outlined,
-      size: 20,
-      color: AppColors.secondaryText,
+    // Mirror the selected method so the field itself shows, say, the cash
+    // tile instead of one generic payments icon.
+    prefixIcon: Padding(
+      padding: const EdgeInsets.all(12),
+      child: GlassAsset(PaymentModeAssets.forMethod(_method), size: 24),
     ),
     onTap: _pickMethod,
   );
