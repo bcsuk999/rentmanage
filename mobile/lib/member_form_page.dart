@@ -7,6 +7,7 @@ import 'package:image_picker/image_picker.dart';
 import 'api.dart';
 import 'app_theme.dart';
 import 'contacts_picker_page.dart';
+import 'glass_asset.dart';
 import 'member_image_utils.dart';
 import 'member_image_view.dart';
 import 'motion.dart';
@@ -933,44 +934,44 @@ class _MemberFormPageState extends State<MemberFormPage> {
             padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
             child: SizedBox(
               height: 50,
-              child: PressScale(
-                enabled: !_busy,
-                child: FilledButton(
-                  style: FilledButton.styleFrom(
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                  ),
-                  onPressed: _busy ? null : _submit,
-                  child: AnimatedSwitcher(
-                    duration: MotionDuration.quick,
-                    child: _busy
-                        ? Row(
-                            key: const ValueKey('busy'),
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const SizedBox(
-                                height: 18,
-                                width: 18,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                ),
+              child: BarActionPill(
+                onPressed: _busy ? null : _submit,
+                child: AnimatedSwitcher(
+                  duration: MotionDuration.quick,
+                  child: _busy
+                      ? Row(
+                          key: const ValueKey('busy'),
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const SizedBox(
+                              height: 18,
+                              width: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            ),
+                            const SizedBox(width: 10),
+                            Flexible(
+                              child: Text(
+                                _busyLabel.isEmpty ? 'Working…' : _busyLabel,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                               ),
-                              const SizedBox(width: 10),
-                              Flexible(
-                                child: Text(
-                                  _busyLabel.isEmpty ? 'Working…' : _busyLabel,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
+                            ),
+                          ],
+                        )
+                      : Row(
+                          key: const ValueKey('idle'),
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (widget.isEdit) ...[
+                              const GlassAsset(
+                                GlassAssets.saveChanges,
+                                size: 18,
                               ),
+                              const SizedBox(width: 8),
                             ],
-                          )
-                        : Text(
-                            widget.isEdit ? 'Save changes' : 'Add member',
-                            key: const ValueKey('idle'),
-                          ),
-                  ),
+                            Text(widget.isEdit ? 'Save changes' : 'Add member'),
+                          ],
+                        ),
                 ),
               ),
             ),

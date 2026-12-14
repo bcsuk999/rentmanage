@@ -319,6 +319,7 @@ class OverduePageState extends State<OverduePage> {
       memberId: m.memberId,
       memberName: m.name,
       memberMobile: m.mobile,
+      memberAvatarUrl: m.avatarUrl,
       periodId: periodId,
       // Full balance already known from the rooms list: ended-cycle carry-over
       // plus the rent still pending on the current cycle. The drawer fetches
@@ -333,10 +334,12 @@ class OverduePageState extends State<OverduePage> {
 
   Future<void> _pay(OverdueMember m) => _openPayment(m);
 
-  /// WhatsApp reminder for one overdue member: the member's unpaid cycles are
-  /// fetched so the message lists each cycle with its real dates, then the
-  /// tenant's WhatsApp chat opens directly with it. Without a usable phone the
-  /// toast offers to open the member page instead.
+  /// WhatsApp reminder for one overdue member, built entirely from the rooms
+  /// snapshot already on screen: the member's overdue cycles and running-cycle
+  /// balance are cached on [OverdueMember], so no extra API call is made. The
+  /// branded reminder image opens in the preview sheet and is shared together
+  /// with the message as its caption. Without a usable phone the toast offers
+  /// to open the member page instead.
   Future<void> _remind(OverdueMember m) async {
     if (_reminderBusy) return;
     if (!WhatsAppService.hasValidPhone(m.mobile)) {
@@ -350,58 +353,34 @@ class OverduePageState extends State<OverduePage> {
     }
     _reminderBusy = true;
     try {
-      final MemberProfile profile;
-      try {
-        profile = await widget.api.memberProfile(m.memberId);
-      } catch (e) {
-        if (!mounted) return;
-        toastError(
-          context,
-          e is ApiException
-              ? e.message
-              : "Could not load this member's rent details.",
-        );
-        return;
-      }
-      if (!mounted) return;
-      final lines = reminderDueLinesFor(profile);
+      final lines = reminderDueLinesForOverdue(m);
       if (lines.isEmpty) {
         toastError(context, 'No rent is due for this member right now.');
         return;
       }
-      final totalDue = lines.fold<double>(
-        0,
-        (sum, line) => sum + line.amount,
-      );
-      final tenantName = profile.name.trim().isEmpty ? m.name : profile.name;
-      final roomName = profile.roomNumber.trim().isEmpty
-          ? m.roomNumber
-          : profile.roomNumber;
+      final totalDue = lines.fold<double>(0, (sum, line) => sum + line.amount);
+      final tenantName = m.name.trim().isEmpty ? 'Tenant' : m.name;
       final message = buildRentReminderMessage(
         tenantName: tenantName,
-        roomName: roomName,
+        roomName: m.roomNumber,
         dues: lines,
         totalDue: totalDue,
-        dueDate: reminderDueDateFor(profile),
+        dueDate: reminderDueDateForOverdue(m),
       );
-      // Open the tenant's WhatsApp chat directly with the reminder typed in.
-      // Only when WhatsApp cannot be launched fall back to the preview sheet,
-      // which shares the branded image through the system share sheet.
-      final opened = await WhatsAppService.sendTextMessage(
-        rawPhone: m.mobile,
-        message: message,
+      // Always share through the preview sheet: a WhatsApp deep link only
+      // carries text, while the sheet shares the branded reminder image with
+      // the message as its caption, so the tenant gets both together.
+      if (!mounted) return;
+      await showRentReminderSheet(
+        context,
+        data: ReminderData(
+          tenantName: tenantName,
+          roomName: m.roomNumber,
+          totalDue: totalDue,
+          message: message,
+          phone: m.mobile,
+        ),
       );
-      if (!opened && mounted) {
-        await showRentReminderSheet(
-          context,
-          data: ReminderData(
-            tenantName: tenantName,
-            roomName: roomName,
-            totalDue: totalDue,
-            message: message,
-          ),
-        );
-      }
     } finally {
       _reminderBusy = false;
     }
@@ -571,12 +550,6 @@ class OverduePageState extends State<OverduePage> {
     );
   }
 }
-
-/// Frosted fills and hairline borders for the overdue card's action pills.
-/// The design system carries the solid accents; these are their soft surfaces.
-const _violetSoft = Color(0xFFEEF2FF);
-const _violetBorder = Color(0xFFC7D2FE);
-const _greenBorder = Color(0xFFBBF7D0);
 
 /// One overdue member as a ledger card: a soft tinted header band, an inset
 /// expandable ledger of metadata and rent periods, and a persistent footer
@@ -879,12 +852,12 @@ class _OverdueCardState extends State<_OverdueCard> {
             ),
           ),
           const SizedBox(width: 8),
-          _ActionPill(
+          ActionPill(
             asset: GlassAssets.whatsappShare,
             label: 'Remind',
             color: AppColors.success,
             background: AppColors.successSoft,
-            border: _greenBorder,
+            border: AppColors.successBorder,
             onTap: () => widget.onRemind(member),
             // Share mark 20% larger than the default pill icon, with the
             // surrounding padding pulled in so the pill stays compact.
@@ -894,12 +867,12 @@ class _OverdueCardState extends State<_OverdueCard> {
           ),
           if (widget.isAdmin) ...[
             const SizedBox(width: 8),
-            _ActionPill(
+            ActionPill(
               asset: GlassAssets.receiptRupee,
               label: 'Pay',
               color: AppColors.primary,
-              background: _violetSoft,
-              border: _violetBorder,
+              background: AppColors.primarySoft,
+              border: AppColors.primaryBorder,
               onTap: () => widget.onPay(member),
             ),
           ],
@@ -924,7 +897,7 @@ class _RecordPill extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
           decoration: BoxDecoration(
-            color: _violetSoft,
+            color: AppColors.primarySoft,
             borderRadius: BorderRadius.circular(8),
           ),
           child: const Text(
@@ -935,65 +908,6 @@ class _RecordPill extends StatelessWidget {
               fontWeight: FontWeight.w700,
               height: 1.1,
             ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Frosted footer pill: glass mark + label over a soft tinted surface.
-class _ActionPill extends StatelessWidget {
-  const _ActionPill({
-    required this.asset,
-    required this.label,
-    required this.color,
-    required this.background,
-    required this.border,
-    required this.onTap,
-    this.iconSize = 15,
-    this.padding = const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-    this.gap = 5,
-  });
-
-  final String asset;
-  final String label;
-  final Color color;
-  final Color background;
-  final Color border;
-  final VoidCallback onTap;
-  final double iconSize;
-  final EdgeInsetsGeometry padding;
-  final double gap;
-
-  @override
-  Widget build(BuildContext context) {
-    return PressScale(
-      child: GestureDetector(
-        onTap: onTap,
-        behavior: HitTestBehavior.opaque,
-        child: Container(
-          padding: padding,
-          decoration: BoxDecoration(
-            color: background,
-            borderRadius: BorderRadius.circular(999),
-            border: Border.all(color: border),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              GlassAsset(asset, size: iconSize),
-              SizedBox(width: gap),
-              Text(
-                label,
-                style: TextStyle(
-                  color: color,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  height: 1.1,
-                ),
-              ),
-            ],
           ),
         ),
       ),

@@ -141,6 +141,7 @@ class _MemberDetailPageState extends State<MemberDetailPage> {
       memberId: profile.id,
       memberName: profile.name,
       memberMobile: profile.mobile,
+      memberAvatarUrl: profile.avatarUrl,
       periodId: profile.current?.id,
       // The member endpoint has already been fetched for this page, so the
       // drawer can open with real periods and the full outstanding balance.
@@ -165,7 +166,8 @@ class _MemberDetailPageState extends State<MemberDetailPage> {
   }
 
   /// One-tap WhatsApp reminder with every unpaid cycle, the total and the
-  /// current due date, opened directly in the tenant's chat.
+  /// current due date, shared as the branded reminder image with that message
+  /// as its caption.
   Future<void> _remindMember(MemberProfile profile) async {
     if (_reminderBusy) return;
     if (!WhatsAppService.hasValidPhone(profile.mobile)) {
@@ -195,24 +197,20 @@ class _MemberDetailPageState extends State<MemberDetailPage> {
         totalDue: totalDue,
         dueDate: reminderDueDateFor(profile),
       );
-      // Open the tenant's WhatsApp chat directly with the reminder typed in.
-      // Only when WhatsApp cannot be launched fall back to the preview sheet,
-      // which shares the branded image through the system share sheet.
-      final opened = await WhatsAppService.sendTextMessage(
-        rawPhone: profile.mobile,
-        message: message,
+      // Always share through the preview sheet: a WhatsApp deep link only
+      // carries text, while the sheet shares the branded reminder image with
+      // the message as its caption, so the tenant gets both together.
+      if (!mounted) return;
+      await showRentReminderSheet(
+        context,
+        data: ReminderData(
+          tenantName: profile.name,
+          roomName: roomName,
+          totalDue: totalDue,
+          message: message,
+          phone: profile.mobile,
+        ),
       );
-      if (!opened && mounted) {
-        await showRentReminderSheet(
-          context,
-          data: ReminderData(
-            tenantName: profile.name,
-            roomName: roomName,
-            totalDue: totalDue,
-            message: message,
-          ),
-        );
-      }
     } finally {
       _reminderBusy = false;
     }
@@ -463,7 +461,7 @@ class _MemberDetailPageState extends State<MemberDetailPage> {
     final active = profile.isActive;
     final color = active ? AppColors.success : AppColors.secondaryText;
     return Card(
-      child: PrismFanCardBackground(
+      child: LandlordProfileCardBackground(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
           child: Row(
@@ -932,23 +930,26 @@ class _MemberDetailPageState extends State<MemberDetailPage> {
   }
 
   /// Bottom bar matching the Room Details bar: white surface, upward shadow
-  /// and a single full-width 'Record Rent Payment' button. Vacate lives in the
+  /// and a single full-width 'Record payment' pill. Vacate lives in the
   /// actions card; Waive is only added for vacated members.
   Widget _bottomActions(MemberProfile profile) {
     final canPay = profile.outstanding > 0;
     final active = profile.isActive;
 
-    // Exactly the button used on the room details page.
-    Widget recordButton() => PressScale(
-      child: FilledButton.icon(
-        style: FilledButton.styleFrom(
-          // Squarer than the default pill, and full width so it reads as
-          // the bar's single action.
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-        ),
-        onPressed: canPay ? () => _recordPayment(profile) : null,
-        icon: const Icon(Icons.payments_outlined, size: 18),
-        label: const Text('Record Rent Payment'),
+    // Same pill as the room details page's payment action, dimmed instead of
+    // greyed out when nothing is owed.
+    Widget recordButton() => Opacity(
+      opacity: canPay ? 1 : 0.5,
+      child: ActionPill(
+        asset: GlassAssets.receiptRupee,
+        label: 'Record payment',
+        color: AppColors.primary,
+        background: AppColors.primarySoft,
+        border: AppColors.primaryBorder,
+        onTap: canPay ? () => _recordPayment(profile) : null,
+        iconSize: 18,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        expand: true,
       ),
     );
 
@@ -967,36 +968,33 @@ class _MemberDetailPageState extends State<MemberDetailPage> {
         top: false,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
-          child: SizedBox(
-            height: 50,
-            child: active
-                ? recordButton()
-                : Row(
-                    children: [
-                      Expanded(child: recordButton()),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: PressScale(
-                          child: OutlinedButton.icon(
-                            style: OutlinedButton.styleFrom(
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              foregroundColor: AppColors.warning,
-                              side: const BorderSide(color: AppColors.warning),
+          child: active
+              ? recordButton()
+              : Row(
+                  children: [
+                    Expanded(child: recordButton()),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: PressScale(
+                        child: OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(8),
                             ),
-                            onPressed: canPay ? () => _waive(profile) : null,
-                            icon: const Icon(
-                              Icons.money_off_csred_outlined,
-                              size: 18,
-                            ),
-                            label: const Text('Waive'),
+                            foregroundColor: AppColors.warning,
+                            side: const BorderSide(color: AppColors.warning),
                           ),
+                          onPressed: canPay ? () => _waive(profile) : null,
+                          icon: const Icon(
+                            Icons.money_off_csred_outlined,
+                            size: 18,
+                          ),
+                          label: const Text('Waive'),
                         ),
                       ),
-                    ],
-                  ),
-          ),
+                    ),
+                  ],
+                ),
         ),
       ),
     );

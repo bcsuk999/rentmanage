@@ -18,6 +18,7 @@ class ReminderData {
     required this.roomName,
     required this.totalDue,
     required this.message,
+    this.phone,
   });
 
   final String tenantName;
@@ -26,6 +27,9 @@ class ReminderData {
 
   /// The full reminder text, shared as the image's caption.
   final String message;
+
+  /// Tenant's saved mobile, used to open their WhatsApp chat directly.
+  final String? phone;
 }
 
 /// Opens the branded reminder image preview, with its share action.
@@ -79,11 +83,24 @@ class _ReminderPreviewSheetState extends State<_ReminderPreviewSheet> {
           .replaceAll(RegExp(r'[^A-Za-z0-9]+'), '_')
           .replaceAll(RegExp(r'^_|_$'), '');
       final stem = cleanName.isEmpty ? 'tenant' : cleanName.toLowerCase();
-      await WhatsAppService.shareImageWithText(
-        pngBytes: bytes.buffer.asUint8List(),
-        fileName: 'rent_reminder_$stem.png',
+      final fileName = 'rent_reminder_$stem.png';
+      final pngBytes = bytes.buffer.asUint8List();
+      // Prefer opening the tenant's chat with the image attached; WhatsApp
+      // only does that for numbers that already have a chat, so fall back to
+      // the system share sheet (where WhatsApp is a target) otherwise.
+      final sentToChat = await WhatsAppService.shareImageToWhatsAppChat(
+        rawPhone: widget.data.phone,
+        pngBytes: pngBytes,
+        fileName: fileName,
         caption: widget.data.message,
       );
+      if (!sentToChat) {
+        await WhatsAppService.shareImageWithText(
+          pngBytes: pngBytes,
+          fileName: fileName,
+          caption: widget.data.message,
+        );
+      }
       if (mounted) Navigator.of(context).pop();
     } catch (_) {
       if (mounted) {

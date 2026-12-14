@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
 import 'app_theme.dart';
 import 'glass_asset.dart';
@@ -48,6 +49,135 @@ class StatusPill extends StatelessWidget {
           color: color,
           fontWeight: FontWeight.w600,
           fontSize: 12,
+        ),
+      ),
+    );
+  }
+}
+
+/// Frosted action pill: glass mark + label over a soft tinted surface with a
+/// hairline border. Used for the overdue card footer actions and, stretched,
+/// as the single bottom-bar action on the room details page.
+class ActionPill extends StatelessWidget {
+  const ActionPill({
+    super.key,
+    required this.asset,
+    required this.label,
+    required this.color,
+    required this.background,
+    required this.border,
+    required this.onTap,
+    this.iconSize = 15,
+    this.padding = const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+    this.gap = 5,
+    this.expand = false,
+  });
+
+  final String asset;
+  final String label;
+  final Color color;
+  final Color background;
+  final Color border;
+
+  /// Null disables the pill: no tap, no press scale.
+  final VoidCallback? onTap;
+  final double iconSize;
+  final EdgeInsetsGeometry padding;
+  final double gap;
+
+  /// Stretch to the available width and centre the content, for pills that
+  /// are a page's single action rather than one of a row.
+  final bool expand;
+
+  @override
+  Widget build(BuildContext context) {
+    return PressScale(
+      enabled: onTap != null,
+      child: GestureDetector(
+        onTap: onTap,
+        behavior: HitTestBehavior.opaque,
+        child: Container(
+          width: expand ? double.infinity : null,
+          padding: padding,
+          decoration: BoxDecoration(
+            color: background,
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: border),
+          ),
+          child: Row(
+            mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
+            mainAxisAlignment: expand
+                ? MainAxisAlignment.center
+                : MainAxisAlignment.start,
+            children: [
+              GlassAsset(asset, size: iconSize),
+              SizedBox(width: gap),
+              Text(
+                label,
+                style: TextStyle(
+                  color: color,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  height: 1.1,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Bottom-bar action in the same frosted pill language as [ActionPill]: a
+/// tinted surface, a hairline border and centred content. It fills the bar
+/// like the filled button it replaces; [child] carries the label, a spinner or
+/// both, so busy states keep working.
+class BarActionPill extends StatelessWidget {
+  const BarActionPill({
+    super.key,
+    required this.onPressed,
+    required this.child,
+    this.color = AppColors.primary,
+    this.background = AppColors.primarySoft,
+    this.border = AppColors.primaryBorder,
+  });
+
+  final VoidCallback? onPressed;
+  final Widget child;
+  final Color color;
+  final Color background;
+  final Color border;
+
+  @override
+  Widget build(BuildContext context) {
+    return PressScale(
+      enabled: onPressed != null,
+      child: GestureDetector(
+        onTap: onPressed,
+        behavior: HitTestBehavior.opaque,
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          decoration: BoxDecoration(
+            color: background,
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: border),
+          ),
+          child: Center(
+            child: IconTheme.merge(
+              data: IconThemeData(color: color),
+              child: DefaultTextStyle.merge(
+                style: TextStyle(
+                  color: color,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  height: 1.15,
+                ),
+                child: child,
+              ),
+            ),
+          ),
         ),
       ),
     );
@@ -121,11 +251,11 @@ class GlassInitialAvatar extends StatelessWidget {
   }
 }
 
-/// Soft emerald initial avatar: #DCFCE7 fill, #15803D w800 initial, and the
-/// member photo on top when one is available. Shared by the home page member
-/// rows and the payment receipt cards so both read the same.
-class SoftInitialAvatar extends StatelessWidget {
-  const SoftInitialAvatar({
+/// Circle member avatar: the member photo when one is available, layered over
+/// the glass initial base. Same treatment as the overdue and payment history
+/// rows, so every member mark in the app reads the same.
+class MemberAvatar extends StatelessWidget {
+  const MemberAvatar({
     super.key,
     required this.name,
     this.size = 38,
@@ -136,36 +266,22 @@ class SoftInitialAvatar extends StatelessWidget {
   final double size;
   final String? avatarUrl;
 
-  String get _initial {
-    final trimmed = name.trim();
-    if (trimmed.isEmpty || trimmed == '-') return '?';
-    return trimmed[0].toUpperCase();
-  }
-
   @override
   Widget build(BuildContext context) {
     final url = avatarUrl;
     final hasPhoto = url != null && url.isNotEmpty;
     return CircleAvatar(
       radius: size / 2,
-      backgroundColor: AppColors.successSoft,
+      backgroundColor: Colors.transparent,
       foregroundImage: hasPhoto ? NetworkImage(url) : null,
       onForegroundImageError: hasPhoto ? (_, _) {} : null,
-      child: Text(
-        _initial,
-        style: TextStyle(
-          color: AppColors.success,
-          fontSize: size * 0.4,
-          fontWeight: FontWeight.w800,
-          height: 1,
-        ),
-      ),
+      child: GlassInitialAvatar(name: name, size: size),
     );
   }
 }
 
 /// Compact member rent row used on room cards and detail screens.
-/// A single customer row in the Khata-style list: soft initial avatar, name with
+/// A single customer row in the Khata-style list: glass initial avatar, name with
 /// a quiet meta line, and the balance pinned right with a small caption above it.
 ///
 /// Deliberately has no background or border of its own — the caller supplies the
@@ -248,7 +364,7 @@ class MemberRow extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(12, 9, 8, 9),
           child: Row(
             children: [
-              SoftInitialAvatar(name: name, size: 34, avatarUrl: avatarUrl),
+              MemberAvatar(name: name, size: 34, avatarUrl: avatarUrl),
               const SizedBox(width: 10),
               Expanded(
                 child: Column(
@@ -1167,6 +1283,35 @@ class PrismFanCardBackground extends StatelessWidget {
     return ClipRRect(
       borderRadius: BorderRadius.circular(16),
       child: CustomPaint(painter: const _PrismFanPainter(), child: child),
+    );
+  }
+}
+
+/// Landlord profile card background on the account tab: the lavender arc
+/// artwork stretched edge to edge behind [child] and clipped to the standard
+/// 16px card radius. Decorative only, so it is excluded from semantics.
+class LandlordProfileCardBackground extends StatelessWidget {
+  const LandlordProfileCardBackground({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(16),
+      child: Stack(
+        fit: StackFit.passthrough,
+        children: [
+          Positioned.fill(
+            child: SvgPicture.asset(
+              AccountAssets.profileCardBg,
+              fit: BoxFit.fill,
+              excludeFromSemantics: true,
+            ),
+          ),
+          child,
+        ],
+      ),
     );
   }
 }

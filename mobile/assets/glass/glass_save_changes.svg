@@ -1,0 +1,41 @@
+<svg width="64" height="64" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <!-- Brand Violet Frosted Rim Glass Gradient -->
+    <linearGradient id="g_save" x1="10" y1="6" x2="54" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#EEF2FF" stop-opacity="0.96"/>
+      <stop offset="100%" stop-color="#C7D2FE" stop-opacity="0.78"/>
+    </linearGradient>
+    <!-- Top Specular Sheen -->
+    <linearGradient id="s_save" x1="32" y1="6" x2="32" y2="30" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.88"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.0"/>
+    </linearGradient>
+    <!-- Success Green Badge Gradient -->
+    <linearGradient id="g_check_badge" x1="36" y1="36" x2="54" y2="54" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#DCFCE7" stop-opacity="0.98"/>
+      <stop offset="100%" stop-color="#BBF7D0" stop-opacity="0.90"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Frosted Rim Glass Squircle Base -->
+  <rect x="6" y="6" width="52" height="52" rx="16" fill="url(#g_save)" stroke="#635BDB" stroke-width="1.6"/>
+  <rect x="7.5" y="7.5" width="49" height="24" rx="14.5" fill="url(#s_save)"/>
+  <rect x="7.6" y="7.6" width="48.8" height="48.8" rx="14.4" stroke="#FFFFFF" stroke-width="1.1" stroke-opacity="0.78"/>
+
+  <!-- Layered Save Floppy / Disk Symbol -->
+  <path d="M20 20C20 18.8954 20.8954 18 22 18H37.1716C37.702 18 38.2107 18.2107 38.5858 18.5858L43.4142 23.4142C43.7893 23.7893 44 24.298 44 24.8284V42C44 43.1046 43.1046 44 42 44H22C20.8954 44 20 43.1046 20 42V20Z" fill="#FFFFFF" fill-opacity="0.78" stroke="#635BDB" stroke-width="2.1" stroke-linejoin="round"/>
+  
+  <!-- Top Metal Shutter Slot -->
+  <path d="M26 18V25C26 25.5523 26.4477 26 27 26H35C35.5523 26 36 25.5523 36 25V18" stroke="#635BDB" stroke-width="1.9" stroke-linejoin="round"/>
+  <line x1="33" y1="20.5" x2="33" y2="23.5" stroke="#635BDB" stroke-width="1.8" stroke-linecap="round"/>
+
+  <!-- Bottom Label Card Inside Disk -->
+  <rect x="24.5" y="31" width="15" height="13" rx="2" fill="#EEF2FF" stroke="#635BDB" stroke-width="1.7"/>
+  <line x1="27.5" y1="35" x2="35" y2="35" stroke="#635BDB" stroke-width="1.6" stroke-linecap="round"/>
+  <line x1="27.5" y1="38.5" x2="33" y2="38.5" stroke="#635BDB" stroke-width="1.6" stroke-linecap="round"/>
+
+  <!-- Floating Success Green Check Seal -->
+  <circle cx="44" cy="44" r="9.5" fill="url(#g_check_badge)" stroke="#15803D" stroke-width="1.8"/>
+  <circle cx="44" cy="44" r="8" stroke="#FFFFFF" stroke-width="0.9" stroke-opacity="0.85"/>
+  <path d="M40.2 44.2L42.8 46.8L48 41.6" stroke="#15803D" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

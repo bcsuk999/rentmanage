@@ -1,0 +1,14 @@
+WhatsApp reminders
+- The branded reminder image can now be sent straight into a specific
+  tenant's WhatsApp chat (falls back to the system share sheet when
+  WhatsApp is missing or the chat cannot be opened).
+
+Login and entry
+- Redesigned login screen with a new logo and silk-waves background.
+- Auth entry flow restructured (main.dart split into an entry shell).
+
+UI polish
+- Refreshed success screens, glass assets, motion and theme details.
+- Form pages (member, room), payment drawer, member details, overdue and
+  vacate flows received layout and consistency fixes.
+- New landlord profile card background and glass save-changes artwork.

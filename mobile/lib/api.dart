@@ -945,6 +945,7 @@ class OverdueMember {
     this.currentPending = 0,
     this.roomId = '',
     this.avatarUrl,
+    this.dueDate,
   });
 
   final String memberId;
@@ -967,6 +968,10 @@ class OverdueMember {
   /// Together with [totalOverdue] this is the member's full balance.
   final double currentPending;
 
+  /// End of the member's current rent cycle, when the snapshot carries it.
+  /// Used to build a reminder without re-fetching the member profile.
+  final DateTime? dueDate;
+
   factory OverdueMember.fromJson(Map<String, dynamic> json) {
     int asInt(dynamic v) => v is int ? v : int.tryParse('$v') ?? 0;
     double asDouble(dynamic v) =>
@@ -988,6 +993,9 @@ class OverdueMember {
           .toList(),
       currentPending: asDouble(json['currentPending']),
       avatarUrl: json['avatarUrl'] as String?,
+      dueDate: json['dueDate'] == null
+          ? null
+          : DateTime.tryParse('${json['dueDate']}'),
     );
   }
 }
@@ -1126,6 +1134,7 @@ class OverdueReport {
             periods: periods,
             currentPending: m.pending,
             avatarUrl: m.avatarUrl,
+            dueDate: m.dueDate,
           ),
         );
       }

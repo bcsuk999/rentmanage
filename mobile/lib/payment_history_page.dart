@@ -595,7 +595,7 @@ class PaymentHistoryListState extends State<PaymentHistoryList> {
                     onChanged: (_) => setState(() {}),
                     onSubmitted: _runSearch,
                     decoration: InputDecoration(
-                      hintText: 'Search name, phone, reference...',
+                      hintText: 'Search any payment',
                       prefixIcon: const Icon(Icons.search),
                       suffixIcon: _searchController.text.isEmpty
                           ? null

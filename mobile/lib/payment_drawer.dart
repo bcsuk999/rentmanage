@@ -25,6 +25,7 @@ class PaymentMemberPreset {
     required this.name,
     required this.due,
     this.mobile = '',
+    this.avatarUrl,
   });
 
   final String id;
@@ -36,6 +37,10 @@ class PaymentMemberPreset {
   /// Saved 10-digit mobile, so the receipt after a payment can open the
   /// tenant's WhatsApp chat without another member request.
   final String mobile;
+
+  /// Signed URL of the member's photo. The glass initial avatar is the
+  /// fallback when they have none, exactly like the home member rows.
+  final String? avatarUrl;
 }
 
 /// Global record-payment drawer. Open it from anywhere: with no presets it
@@ -50,6 +55,7 @@ class PaymentDrawer extends StatefulWidget {
     this.memberId,
     this.memberName,
     this.memberMobile,
+    this.memberAvatarUrl,
     this.periodId,
     this.initialMembers,
     this.initialDue,
@@ -64,6 +70,10 @@ class PaymentDrawer extends StatefulWidget {
 
   /// The member's saved mobile, used to send the receipt on WhatsApp.
   final String? memberMobile;
+
+  /// The member's photo, shown in the picker and the member field; the glass
+  /// initial avatar takes over when it is null or fails to load.
+  final String? memberAvatarUrl;
   final String? periodId;
 
   /// Members and their full balances already fetched by the caller, so the
@@ -104,6 +114,7 @@ class _PaymentDrawerState extends State<PaymentDrawer> {
   String? _memberId;
   String _memberName = '';
   String _memberMobile = '';
+  String? _memberAvatarUrl;
   String? _periodId;
   String? _presetPeriodId;
 
@@ -122,6 +133,7 @@ class _PaymentDrawerState extends State<PaymentDrawer> {
     _memberId = widget.memberId;
     _memberName = widget.memberName ?? '';
     _memberMobile = widget.memberMobile ?? '';
+    _memberAvatarUrl = widget.memberAvatarUrl;
     _presetPeriodId = widget.periodId;
 
     final presets = widget.initialMembers;
@@ -133,11 +145,17 @@ class _PaymentDrawerState extends State<PaymentDrawer> {
         _memberId = first.id;
         _memberName = first.name;
         _memberMobile = first.mobile;
+        _memberAvatarUrl = first.avatarUrl;
       }
-      if (_memberMobile.isEmpty) {
+      if (_memberMobile.isEmpty ||
+          _memberAvatarUrl == null ||
+          _memberAvatarUrl!.isEmpty) {
         for (final m in presets) {
           if (m.id == _memberId) {
-            _memberMobile = m.mobile;
+            if (_memberMobile.isEmpty) _memberMobile = m.mobile;
+            if (_memberAvatarUrl == null || _memberAvatarUrl!.isEmpty) {
+              _memberAvatarUrl = m.avatarUrl;
+            }
             break;
           }
         }
@@ -268,6 +286,7 @@ class _PaymentDrawerState extends State<PaymentDrawer> {
       _memberId = null;
       _memberName = '';
       _memberMobile = '';
+      _memberAvatarUrl = null;
       _members = const [];
       _periodId = null;
       _periods = const [];
@@ -294,6 +313,7 @@ class _PaymentDrawerState extends State<PaymentDrawer> {
             name: row.name,
             due: row.totalDue,
             mobile: row.mobile,
+            avatarUrl: row.avatarUrl,
           ),
       ];
       final owed = members.where((m) => m.due > 0);
@@ -306,11 +326,13 @@ class _PaymentDrawerState extends State<PaymentDrawer> {
           _memberId = null;
           _memberName = '';
           _memberMobile = '';
+          _memberAvatarUrl = null;
           _dueLoading = false;
         } else {
           _memberId = first.id;
           _memberName = first.name;
           _memberMobile = first.mobile;
+          _memberAvatarUrl = first.avatarUrl;
         }
       });
       if (first != null) await _loadPeriods();
@@ -344,6 +366,7 @@ class _PaymentDrawerState extends State<PaymentDrawer> {
       _memberId = memberId;
       _memberName = preset?.name ?? '';
       _memberMobile = preset?.mobile ?? '';
+      _memberAvatarUrl = preset?.avatarUrl;
       _periodId = null;
       _periods = const [];
       _periodsProvisional = false;
@@ -590,8 +613,11 @@ class _PaymentDrawerState extends State<PaymentDrawer> {
           SelectionOption(
             value: member,
             label: member.name,
-            leadingIcon: Icons.person_outline,
-            leadingIconColor: AppColors.secondaryText,
+            leadingWidget: MemberAvatar(
+              name: member.name,
+              size: 30,
+              avatarUrl: member.avatarUrl,
+            ),
             inlineText: inr(member.due),
             inlineTextColor: member.due > 0
                 ? AppColors.danger
@@ -614,11 +640,22 @@ class _PaymentDrawerState extends State<PaymentDrawer> {
     return _selectionField(
       theme: Theme.of(context),
       value: value,
-      prefixIcon: const Icon(
-        Icons.person_outline,
-        size: 20,
-        color: AppColors.secondaryText,
-      ),
+      // Once a member is picked the field mirrors their avatar (photo, or the
+      // glass initial base), just like the Method field mirrors its tile.
+      prefixIcon: hasMember
+          ? Padding(
+              padding: const EdgeInsets.all(12),
+              child: MemberAvatar(
+                name: _memberName,
+                size: 24,
+                avatarUrl: _memberAvatarUrl,
+              ),
+            )
+          : const Icon(
+              Icons.person_outline,
+              size: 20,
+              color: AppColors.secondaryText,
+            ),
       placeholder: !hasMember,
       onTap: _members.isEmpty ? null : _pickMember,
     );
@@ -764,10 +801,7 @@ class _PaymentDrawerState extends State<PaymentDrawer> {
         actions: [
           SuccessAction(
             label: 'Share receipt',
-            iconWidget: const GlassAsset(
-              GlassAssets.whatsappShare,
-              size: 20,
-            ),
+            iconWidget: const GlassAsset(GlassAssets.whatsappShare, size: 20),
             style: SuccessActionStyle.filled,
             onPressed: () => sharePaymentReceipt(context, data: saved.receipt),
           ),
@@ -814,23 +848,22 @@ class _PaymentDrawerState extends State<PaymentDrawer> {
             padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
             child: SizedBox(
               height: 50,
-              child: PressScale(
-                enabled: !_busy,
-                child: FilledButton(
-                  style: FilledButton.styleFrom(
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                  ),
-                  onPressed: _busy ? null : _submit,
-                  child: _busy
-                      ? const SizedBox(
-                          height: 18,
-                          width: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Text('Record Payment'),
-                ),
+              child: BarActionPill(
+                onPressed: _busy ? null : _submit,
+                child: _busy
+                    ? const SizedBox(
+                        height: 18,
+                        width: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          GlassAsset(GlassAssets.receiptRupee, size: 18),
+                          SizedBox(width: 6),
+                          Text('Record Payment'),
+                        ],
+                      ),
               ),
             ),
           ),
@@ -1138,6 +1171,7 @@ Future<bool> showPaymentDrawer(
   String? memberId,
   String? memberName,
   String? memberMobile,
+  String? memberAvatarUrl,
   String? periodId,
   List<PaymentMemberPreset>? initialMembers,
   double? initialDue,
@@ -1152,6 +1186,7 @@ Future<bool> showPaymentDrawer(
         memberId: memberId,
         memberName: memberName,
         memberMobile: memberMobile,
+        memberAvatarUrl: memberAvatarUrl,
         periodId: periodId,
         initialMembers: initialMembers,
         initialDue: initialDue,

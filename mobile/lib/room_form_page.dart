@@ -7,6 +7,7 @@ import 'motion.dart';
 import 'selection_sheet.dart';
 import 'status_colors.dart';
 import 'success_page.dart';
+import 'widgets.dart';
 
 /// Edit a room on its own page, matching the member edit form. Returns true
 /// when the room was updated.
@@ -245,26 +246,26 @@ class _RoomFormPageState extends State<RoomFormPage> {
             padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
             child: SizedBox(
               height: 50,
-              child: PressScale(
-                enabled: !_busy,
-                child: FilledButton(
-                  style: FilledButton.styleFrom(
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                  ),
-                  onPressed: _busy ? null : _submit,
-                  child: AnimatedSwitcher(
-                    duration: MotionDuration.quick,
-                    child: _busy
-                        ? const SizedBox(
-                            key: ValueKey('busy'),
-                            height: 18,
-                            width: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Text('Save changes', key: ValueKey('idle')),
-                  ),
+              child: BarActionPill(
+                onPressed: _busy ? null : _submit,
+                child: AnimatedSwitcher(
+                  duration: MotionDuration.quick,
+                  child: _busy
+                      ? const SizedBox(
+                          key: ValueKey('busy'),
+                          height: 18,
+                          width: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Row(
+                          key: ValueKey('idle'),
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            GlassAsset(GlassAssets.saveChanges, size: 18),
+                            SizedBox(width: 8),
+                            Text('Save changes'),
+                          ],
+                        ),
                 ),
               ),
             ),

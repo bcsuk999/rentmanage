@@ -128,6 +128,57 @@ void main() {
       '${_month(_day(10).month)} ${_day(10).year}',
     );
   });
+
+  test('overdue reminder lines use the cached rooms snapshot', () {
+    final member = OverdueMember(
+      memberId: 'm1',
+      name: 'Amit',
+      mobile: '9876543210',
+      roomNumber: '12B',
+      periodCount: 1,
+      totalOverdue: 400,
+      periods: [
+        OverduePeriod(
+          id: 'p1',
+          start: _day(-40),
+          end: _day(-10),
+          rent: 400,
+          paid: 0,
+          pending: 400,
+        ),
+      ],
+      currentPending: 90,
+      dueDate: _day(20),
+    );
+
+    final lines = reminderDueLinesForOverdue(member);
+
+    expect(lines.map((l) => l.amount).toList(), [400, 90]);
+    expect(lines.first.status, 'Overdue');
+    expect(lines.last.status, anyOf('Due this month', 'Due next month'));
+    expect(
+      reminderDueDateForOverdue(member),
+      '${_day(20).day} ${_month(_day(20).month)} ${_day(20).year}',
+    );
+  });
+
+  test('overdue reminder falls back to the snapshot total', () {
+    final member = OverdueMember(
+      memberId: 'm1',
+      name: 'Amit',
+      mobile: '9876543210',
+      roomNumber: '12B',
+      periodCount: 0,
+      totalOverdue: 250,
+      periods: const [],
+    );
+
+    final lines = reminderDueLinesForOverdue(member);
+
+    expect(lines.single.amount, 250);
+    expect(lines.single.status, 'Overdue');
+    expect(reminderDueDateForOverdue(member), 'As per your rent cycle');
+  });
 }
 
 const _months = [

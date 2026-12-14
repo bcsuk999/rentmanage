@@ -317,6 +317,57 @@ String reminderDueDateFor(MemberProfile profile) {
   return latest == null ? 'As per your rent cycle' : fmtDateMedium(latest);
 }
 
+/// The unpaid cycles of an overdue-list member, built from the rooms snapshot
+/// already cached on the page. Ended cycles come from [OverdueMember.periods];
+/// the running cycle is added from [OverdueMember.currentPending] so the
+/// reminder total matches the balance shown on the card. No API call needed.
+List<ReminderDueLine> reminderDueLinesForOverdue(OverdueMember m) {
+  final lines = <ReminderDueLine>[
+    for (final p in m.periods)
+      if (p.pending > 0.004)
+        ReminderDueLine(
+          amount: p.pending,
+          period: reminderPeriodRange(p.start, p.end),
+          status: reminderStatusLabel(status: 'Overdue', end: p.end),
+        ),
+  ];
+  // The overdue label could not be split into periods: still remind for the
+  // carried-over amount rather than showing nothing.
+  if (lines.isEmpty && m.totalOverdue > 0.004) {
+    lines.add(
+      ReminderDueLine(
+        amount: m.totalOverdue,
+        period: 'Overdue rent',
+        status: 'Overdue',
+      ),
+    );
+  }
+  if (m.currentPending > 0.004) {
+    lines.add(
+      ReminderDueLine(
+        amount: m.currentPending,
+        period: reminderPeriodRange(null, m.dueDate),
+        status: reminderStatusLabel(end: m.dueDate),
+      ),
+    );
+  }
+  return lines;
+}
+
+/// Due date for the overdue-list reminder: the running cycle's end when the
+/// snapshot has it, else the latest unpaid cycle's end.
+String reminderDueDateForOverdue(OverdueMember m) {
+  if (m.dueDate != null) return fmtDateMedium(m.dueDate!);
+
+  DateTime? latest;
+  for (final p in m.periods) {
+    if (p.pending <= 0.004) continue;
+    final end = p.end;
+    if (end != null && (latest == null || end.isAfter(latest))) latest = end;
+  }
+  return latest == null ? 'As per your rent cycle' : fmtDateMedium(latest);
+}
+
 /// The friendly reminder sent from the Overdue tab, Room Details and Member
 /// Details, with one line per unpaid cycle.
 String buildRentReminderMessage({

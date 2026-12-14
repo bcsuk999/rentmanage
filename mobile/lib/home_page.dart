@@ -1166,7 +1166,8 @@ class _HomePageState extends State<HomePage>
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
         children: [
           Card(
-            child: PrismFanCardBackground(
+            clipBehavior: Clip.antiAlias,
+            child: LandlordProfileCardBackground(
               child: Padding(
                 padding: const EdgeInsets.all(16),
                 child: Column(
@@ -1657,7 +1658,7 @@ class _MemberHitCard extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    SoftInitialAvatar(name: hit.name, size: 34),
+                    GlassInitialAvatar(name: hit.name, size: 34),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Column(
@@ -2066,26 +2067,18 @@ class _AddRoomPageState extends State<_AddRoomPage> {
             padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
             child: SizedBox(
               height: 50,
-              child: PressScale(
-                enabled: !_busy,
-                child: FilledButton(
-                  style: FilledButton.styleFrom(
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                  ),
-                  onPressed: _busy ? null : _submit,
-                  child: AnimatedSwitcher(
-                    duration: MotionDuration.quick,
-                    child: _busy
-                        ? const SizedBox(
-                            key: ValueKey('busy'),
-                            height: 18,
-                            width: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Text('Add Room', key: ValueKey('idle')),
-                  ),
+              child: BarActionPill(
+                onPressed: _busy ? null : _submit,
+                child: AnimatedSwitcher(
+                  duration: MotionDuration.quick,
+                  child: _busy
+                      ? const SizedBox(
+                          key: ValueKey('busy'),
+                          height: 18,
+                          width: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Text('Add Room', key: ValueKey('idle')),
                 ),
               ),
             ),

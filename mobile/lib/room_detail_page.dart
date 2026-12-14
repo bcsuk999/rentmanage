@@ -160,6 +160,7 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
             name: row.name,
             due: row.totalDue,
             mobile: row.mobile,
+            avatarUrl: row.avatarUrl,
           ),
       ],
     );
@@ -369,22 +370,18 @@ class _RoomDetailPageState extends State<RoomDetailPage> {
         top: false,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
-          child: SizedBox(
-            height: 50,
-            child: PressScale(
-              child: FilledButton.icon(
-                style: FilledButton.styleFrom(
-                  // Squarer than the default pill, and full width so it reads as
-                  // the bar's single action.
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                ),
-                onPressed: () => _openRecordFlow(detail),
-                icon: const Icon(Icons.payments_outlined, size: 18),
-                label: const Text('Record Rent Payment'),
-              ),
-            ),
+          // Same pill as the overdue page's Pay action, stretched across the
+          // bar because it is this page's single action.
+          child: ActionPill(
+            asset: GlassAssets.receiptRupee,
+            label: 'Record payment',
+            color: AppColors.primary,
+            background: AppColors.primarySoft,
+            border: AppColors.primaryBorder,
+            onTap: () => _openRecordFlow(detail),
+            iconSize: 18,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            expand: true,
           ),
         ),
       ),

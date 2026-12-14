@@ -8,6 +8,8 @@ class AppColors {
   static const card = Color(0xFFFFFFFF);
   static const primary = Color(0xFF635BDB);
   static const primaryPressed = Color(0xFF5148C8);
+  static const primarySoft = Color(0xFFEEF2FF);
+  static const primaryBorder = Color(0xFFC7D2FE);
   static const mainText = Color(0xFF172033);
   static const secondaryText = Color(0xFF64748B);
   static const border = Color(0xFFE5E9F2);
@@ -17,6 +19,7 @@ class AppColors {
   static const successBorder = Color(0xFFBBF7D0);
   static const danger = Color(0xFFDC2626);
   static const dangerSoft = Color(0xFFFEE2E2);
+  static const dangerBorder = Color(0xFFFECACA);
   static const warning = Color(0xFFD97706);
   static const warningSoft = Color(0xFFFEF3C7);
   static const neutralChip = Color(0xFFEEF2F7);
@@ -27,15 +30,16 @@ class AppColors {
 }
 
 ThemeData buildLightTheme() {
-  final scheme = ColorScheme.fromSeed(
-    seedColor: AppColors.primary,
-    brightness: Brightness.light,
-  ).copyWith(
-    primary: AppColors.primary,
-    onPrimary: Colors.white,
-    surface: AppColors.card,
-    onSurface: AppColors.mainText,
-  );
+  final scheme =
+      ColorScheme.fromSeed(
+        seedColor: AppColors.primary,
+        brightness: Brightness.light,
+      ).copyWith(
+        primary: AppColors.primary,
+        onPrimary: Colors.white,
+        surface: AppColors.card,
+        onSurface: AppColors.mainText,
+      );
   return ThemeData(
     colorScheme: scheme,
     useMaterial3: true,
@@ -141,7 +145,11 @@ ThemeData buildLightTheme() {
       }),
       labelTextStyle: WidgetStateProperty.resolveWith((states) {
         if (states.contains(WidgetState.selected)) {
-          return const TextStyle(color: AppColors.primary, fontWeight: FontWeight.w600, fontSize: 12);
+          return const TextStyle(
+            color: AppColors.primary,
+            fontWeight: FontWeight.w600,
+            fontSize: 12,
+          );
         }
         return const TextStyle(color: AppColors.secondaryText, fontSize: 12);
       }),
@@ -151,7 +159,9 @@ ThemeData buildLightTheme() {
       unselectedLabelColor: AppColors.secondaryText,
       indicatorColor: AppColors.primary,
     ),
-    progressIndicatorTheme: const ProgressIndicatorThemeData(color: AppColors.primary),
+    progressIndicatorTheme: const ProgressIndicatorThemeData(
+      color: AppColors.primary,
+    ),
     snackBarTheme: SnackBarThemeData(
       // Fixed, not floating: the dashboard's FAB plus bottom nav leave too
       // little room for a floating bar on short viewports (keyboard open), which

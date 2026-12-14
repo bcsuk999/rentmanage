@@ -30,25 +30,19 @@ class _RentManageAppState extends State<RentManageApp>
   Map<String, dynamic>? _user;
   List<Room>? _initialRooms;
 
-  /// True until the cached session has been read. Nothing can be built yet, so
-  /// the splash is all the user sees.
+  /// True until the cached session has been read.
   bool _restoring = true;
 
-  /// True once the real screen has painted its first frame. The splash stays on
-  /// top until then, which is why it is a sibling of the page rather than a
-  /// replacement for it.
-  bool _pagePainted = false;
-
-  /// The splash is guaranteed to stay up for two seconds, then it fades away
-  /// once the real screen has painted underneath it.
+  /// The splash is guaranteed to stay up for two seconds. After that an
+  /// authenticated launch swaps to the dashboard, while an unauthenticated
+  /// one glides on into the sign-in sheet.
   static const _minimumSplash = Duration(seconds: 2);
   Timer? _splashTimer;
   bool _splashTimerDone = false;
-  bool _splashVisible = true;
-  bool _splashGone = false;
 
   final GlobalKey<NavigatorState> _navKey = GlobalKey<NavigatorState>();
   bool _updateChecked = false;
+  bool _updateScheduled = false;
 
   Timer? _tokenExpiryTimer;
   Timer? _periodicExpiryTimer;
@@ -71,7 +65,7 @@ class _RentManageAppState extends State<RentManageApp>
     _splashTimer = Timer(_minimumSplash, () {
       if (!mounted) return;
       setState(() => _splashTimerDone = true);
-      _maybeFinishSplash();
+      if (_user != null) _scheduleUpdateCheck();
     });
     _restore();
   }
@@ -220,29 +214,20 @@ class _RentManageAppState extends State<RentManageApp>
         _initialRooms = cachedRooms;
         _restoring = false;
       });
+      if (_user != null && _splashTimerDone) _scheduleUpdateCheck();
     }
   }
 
-  /// The real screen has painted. Keep the splash up for its minimum run, then
-  /// fade it out; the update prompt waits until the fade finishes.
-  void _onPagePainted() {
-    if (!mounted || _pagePainted) return;
-    setState(() => _pagePainted = true);
-    _maybeFinishSplash();
+  /// The update prompt waits for the fade into the dashboard so it never
+  /// interrupts the splash transition. At most once per launch.
+  void _scheduleUpdateCheck() {
+    if (_updateScheduled) return;
+    _updateScheduled = true;
+    Future.delayed(MotionDuration.slow, _maybeOfferUpdate);
   }
 
-  /// The splash leaves only once both the 2s timer has elapsed and the real
-  /// screen has painted underneath it.
-  void _maybeFinishSplash() {
-    if (!_splashTimerDone || !_pagePainted || !_splashVisible) return;
-    setState(() => _splashVisible = false);
-  }
-
-  void _onSplashGone() {
-    if (!_splashVisible && !_splashGone && mounted) {
-      setState(() => _splashGone = true);
-      _maybeOfferUpdate();
-    }
+  void _onAuthIntroComplete() {
+    _maybeOfferUpdate();
   }
 
   /// Once per launch, quietly ask whether a newer build exists and offer it
@@ -285,6 +270,7 @@ class _RentManageAppState extends State<RentManageApp>
         _user = user;
         _initialRooms = null;
       });
+      _scheduleUpdateCheck();
     }
   }
 
@@ -347,26 +333,31 @@ class _RentManageAppState extends State<RentManageApp>
 
   @override
   Widget build(BuildContext context) {
-    // The page is built as soon as the session is known; the splash is drawn
-    // over it until it reports its first frame. Nothing waits on the network,
-    // so a cold backend delays the data, never the splash.
+    // The splash owns the first two seconds. It is the auth entry shell itself,
+    // so an unauthenticated launch can glide straight from the splash into the
+    // sign-in sheet without swapping widgets; an authenticated launch fades the
+    // same shell into the dashboard once the hold is over.
+    final bool showHome = _user != null && _splashTimerDone;
     final Widget page;
-    if (_restoring) {
-      page = const SizedBox.shrink();
-    } else if (_user != null) {
+    if (showHome) {
       page = HomePage(
         api: _api,
         user: _user!,
         initialRooms: _initialRooms,
         onSignOut: _handleSignOut,
         onPageChanged: _onPageChanged,
-        onFirstFrame: _onPagePainted,
       );
     } else {
-      page = LoginPage(
+      page = AuthEntryShell(
         api: _api,
         onSignedIn: _handleSignedIn,
-        onFirstFrame: _onPagePainted,
+        // Hold the splash while the session is still being restored, and for
+        // an authenticated launch that is waiting out the two-second minimum.
+        ready: !_restoring && _user == null,
+        // Coming back from sign out or an expired session should land on the
+        // form, not replay the splash.
+        playIntro: !_splashTimerDone,
+        onIntroComplete: _onAuthIntroComplete,
       );
     }
 
@@ -392,13 +383,7 @@ class _RentManageAppState extends State<RentManageApp>
         ),
       ),
       child: KeyedSubtree(
-        key: ValueKey(
-          _restoring
-              ? 'restoring'
-              : _user != null
-              ? 'home'
-              : 'login',
-        ),
+        key: ValueKey(showHome ? 'home' : 'auth'),
         child: page,
       ),
     );
@@ -415,186 +400,7 @@ class _RentManageAppState extends State<RentManageApp>
       builder: (context, child) =>
           TopToastHost(child: child ?? const SizedBox.shrink()),
       navigatorObservers: [_ConnectivityNavigatorObserver(_onPageChanged)],
-      // The splash is a sibling of the shell, not a replacement for it, so the
-      // real screen keeps its state while the splash paints over it.
-      home: Stack(
-        fit: StackFit.expand,
-        children: [
-          shell,
-          if (!_splashGone)
-            IgnorePointer(
-              ignoring: !_splashVisible,
-              child: AnimatedOpacity(
-                opacity: _splashVisible ? 1 : 0,
-                duration: MotionDuration.slow,
-                curve: MotionCurve.easeOut,
-                onEnd: _onSplashGone,
-                child: const SplashScreen(),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Branded loading while startup/auth resolves. Light, brief, with retry
-/// handled by callers once real screens take over.
-/// Ambient drifting circles behind a springy popup logo card.
-class SplashScreen extends StatefulWidget {
-  const SplashScreen({super.key});
-
-  @override
-  State<SplashScreen> createState() => _SplashScreenState();
-}
-
-class _SplashScreenState extends State<SplashScreen>
-    with TickerProviderStateMixin {
-  late final AnimationController _drift;
-  late final AnimationController _pop;
-  late final Animation<double> _scale;
-  late final Animation<double> _fade;
-
-  @override
-  void initState() {
-    super.initState();
-    _drift = AnimationController(
-      vsync: this,
-      duration: const Duration(seconds: 3),
-    )..repeat(reverse: true);
-    _pop = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 750),
-    )..forward();
-    _scale = Tween<double>(
-      begin: 0.5,
-      end: 1.0,
-    ).animate(CurvedAnimation(parent: _pop, curve: Curves.elasticOut));
-    _fade = CurvedAnimation(parent: _pop, curve: Curves.easeOut);
-  }
-
-  @override
-  void dispose() {
-    _drift.dispose();
-    _pop.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      body: SafeArea(
-        child: AnimatedBuilder(
-          animation: _drift,
-          builder: (context, child) {
-            final t = _drift.value;
-            return Stack(
-              clipBehavior: Clip.none,
-              children: [
-                Positioned(
-                  top: -90 + t * 20,
-                  right: -70 - t * 16,
-                  child: _blob(240, AppColors.primary.withValues(alpha: 0.20)),
-                ),
-                Positioned(
-                  bottom: -110 - t * 18,
-                  left: -80 + t * 16,
-                  child: _blob(280, AppColors.primary.withValues(alpha: 0.16)),
-                ),
-                Positioned(
-                  top: 150 + t * 12,
-                  left: -50 - t * 10,
-                  child: _blob(150, AppColors.primary.withValues(alpha: 0.12)),
-                ),
-                child!,
-              ],
-            );
-          },
-          child: Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                ScaleTransition(
-                  scale: _scale,
-                  child: FadeTransition(
-                    opacity: _fade,
-                    child: Card(
-                      color: Colors.white,
-                      surfaceTintColor: Colors.transparent,
-                      elevation: 16,
-                      shadowColor: AppColors.primary.withValues(alpha: 0.30),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(28),
-                        side: BorderSide(
-                          color: AppColors.primary.withValues(alpha: 0.18),
-                          width: 1.5,
-                        ),
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.all(10),
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(20),
-                          child: Image.asset(
-                            'logo.png',
-                            width: 148,
-                            height: 148,
-                            fit: BoxFit.contain,
-                            errorBuilder: (context, error, stackTrace) =>
-                                Container(
-                                  width: 148,
-                                  height: 148,
-                                  decoration: BoxDecoration(
-                                    color: AppColors.primary,
-                                    borderRadius: BorderRadius.circular(20),
-                                  ),
-                                  child: const Icon(
-                                    Icons.home_work_outlined,
-                                    size: 54,
-                                    color: Colors.white,
-                                  ),
-                                ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 20),
-                FadeTransition(
-                  opacity: _fade,
-                  child: Text(
-                    'Rent Manager',
-                    style: theme.textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 6),
-                FadeTransition(
-                  opacity: _fade,
-                  child: Text(
-                    'Manage your rooms, collect rent, stay organized.',
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: AppColors.secondaryText,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _blob(double size, Color color) {
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+      home: shell,
     );
   }
 }

@@ -1,0 +1,63 @@
+<svg width="480" height="140" viewBox="0 0 480 140" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <!-- Card Base Gradient (Pure White to Soft Lavender-Violet Tint) -->
+    <linearGradient id="card_base" x1="0" y1="0" x2="480" y2="140" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="60%" stop-color="#F7F8FE"/>
+      <stop offset="100%" stop-color="#EEF2FF"/>
+    </linearGradient>
+
+    <!-- Left Curved Sweeping Ribbon -->
+    <linearGradient id="left_arc_grad" x1="0" y1="0" x2="110" y2="140" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#635BDB" stop-opacity="0.11"/>
+      <stop offset="100%" stop-color="#635BDB" stop-opacity="0.03"/>
+    </linearGradient>
+
+    <!-- Right Broad Overlapping Arc -->
+    <linearGradient id="right_arc_back" x1="260" y1="0" x2="480" y2="140" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#635BDB" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#818CF8" stop-opacity="0.13"/>
+    </linearGradient>
+
+    <!-- Right Secondary Overlapping Arc -->
+    <linearGradient id="right_arc_mid" x1="330" y1="0" x2="480" y2="140" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#635BDB" stop-opacity="0.10"/>
+      <stop offset="100%" stop-color="#0284C7" stop-opacity="0.08"/>
+    </linearGradient>
+
+    <!-- Right Corner Tight Arc -->
+    <linearGradient id="right_arc_front" x1="390" y1="30" x2="480" y2="140" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#635BDB" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#635BDB" stop-opacity="0.05"/>
+    </linearGradient>
+
+    <clipPath id="card_clip">
+      <rect width="480" height="140" rx="16"/>
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#card_clip)">
+    <!-- Soft Light Theme Base -->
+    <rect width="480" height="140" fill="url(#card_base)"/>
+
+    <!-- Left Sweeping Curve (Matches top-left arc in reference) -->
+    <path d="M0 0 H102 C82 58 48 106 0 132 Z" fill="url(#left_arc_grad)"/>
+
+    <!-- Right Band 1: Broadest Outer Curve -->
+    <path d="M312 0 H480 V140 H232 C276 102 302 54 312 0 Z" fill="url(#right_arc_back)"/>
+
+    <!-- Right Band 2: Overlapping Middle Curve -->
+    <path d="M388 0 H480 V140 H316 C356 104 380 54 388 0 Z" fill="url(#right_arc_mid)"/>
+
+    <!-- Right Band 3: Inner Bottom-Right Corner Curve -->
+    <path d="M480 44 V140 H378 C422 118 456 86 480 44 Z" fill="url(#right_arc_front)"/>
+
+    <!-- Subtle Specular Highlight Along Curve Edges -->
+    <path d="M102 0 C82 58 48 106 0 132" stroke="#FFFFFF" stroke-width="1.2" stroke-opacity="0.85"/>
+    <path d="M312 0 C302 54 276 102 232 140" stroke="#FFFFFF" stroke-width="1.2" stroke-opacity="0.85"/>
+    <path d="M388 0 C380 54 356 104 316 140" stroke="#FFFFFF" stroke-width="1.2" stroke-opacity="0.85"/>
+  </g>
+
+  <!-- Crisp 1px App Theme Border (#E5E9F2) -->
+  <rect x="0.5" y="0.5" width="479" height="139" rx="15.5" stroke="#E5E9F2"/>
+</svg>

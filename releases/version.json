@@ -1,6 +1,6 @@
 ﻿{
-  "version": "1.6.22",
-  "build": 26,
-  "apkUrl": "https://raw.githubusercontent.com/bcsuk999/rentmanage/main/releases/rentmanage-arm64-v1.6.22.apk",
-  "message": "Redesigned Payment History and Overdue pages, a refreshed Change Password screen with new artwork, new payment-mode and room-status icons, and member export/detail improvements."
+  "version": "1.6.23",
+  "build": 27,
+  "apkUrl": "https://raw.githubusercontent.com/bcsuk999/rentmanage/main/releases/rentmanage-arm64-v1.6.23.apk",
+  "message": "WhatsApp reminders can now attach the branded image directly to a tenant's chat, the login screen has a fresh look with new artwork, and this build brings broader UI polish across forms, success screens and payment flows."
 }

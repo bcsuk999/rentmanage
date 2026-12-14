@@ -11,6 +11,7 @@ class GlassAssets {
   static const overdueAlert = 'assets/glass/glass_overdue_alert.svg';
   static const whatsappShare = 'assets/glass/glass_whatsapp_share.svg';
   static const receiptRupee = 'assets/glass/glass_receipt_rupee.svg';
+  static const saveChanges = 'assets/glass/glass_save_changes.svg';
   static const roomKey = 'assets/glass/glass_room_key.svg';
 }
 
@@ -73,6 +74,9 @@ class AccountAssets {
   static const vacatedMembers = 'assets/icons/account_vacated_leaf.svg';
   static const changePassword = 'assets/icons/account_password_leaf.svg';
   static const appUpdates = 'assets/icons/account_updates_leaf.svg';
+
+  /// Lavender arc artwork behind the landlord profile card.
+  static const profileCardBg = 'assets/icons/landlord_profile_card_bg.svg';
 }
 
 /// Glass avatar bases: sky for members, violet for the landlord.

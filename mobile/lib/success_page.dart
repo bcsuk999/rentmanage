@@ -412,50 +412,69 @@ class _SuccessButton extends StatelessWidget {
   Widget _icon(double size) =>
       action.iconWidget ?? Icon(action.icon, size: size);
 
+  /// Same frosted pill language as the payment actions elsewhere in the app:
+  /// a tinted surface, a hairline border and the existing icon beside the
+  /// label.
+  Widget _pill({
+    required Color foreground,
+    required Color background,
+    required Color border,
+    required double fontSize,
+  }) {
+    return PressScale(
+      child: GestureDetector(
+        onTap: action.onPressed,
+        behavior: HitTestBehavior.opaque,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          decoration: BoxDecoration(
+            color: background,
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: border),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              IconTheme.merge(
+                data: IconThemeData(color: foreground),
+                child: _icon(15),
+              ),
+              const SizedBox(width: 5),
+              Flexible(
+                child: Text(
+                  action.label,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: foreground,
+                    fontSize: fontSize,
+                    fontWeight: FontWeight.w700,
+                    height: 1.1,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     switch (action.style) {
       case SuccessActionStyle.filled:
-        return PressScale(
-          child: FilledButton.icon(
-            onPressed: action.onPressed,
-            icon: _icon(15),
-            label: Text(
-              action.label,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-            ),
-            style: FilledButton.styleFrom(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-            ),
-          ),
+        return _pill(
+          foreground: AppColors.primary,
+          background: AppColors.primarySoft,
+          border: AppColors.primaryBorder,
+          fontSize: 12,
         );
       case SuccessActionStyle.outlined:
-        return PressScale(
-          child: OutlinedButton.icon(
-            onPressed: action.onPressed,
-            icon: _icon(15),
-            label: Text(
-              action.label,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            style: OutlinedButton.styleFrom(
-              // Neutral styling keeps the filled primary as the only accent.
-              foregroundColor: AppColors.mainText,
-              side: const BorderSide(color: AppColors.border),
-              padding: const EdgeInsets.symmetric(horizontal: 6),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-            ),
-          ),
+        return _pill(
+          foreground: AppColors.mainText,
+          background: AppColors.card,
+          border: AppColors.border,
+          fontSize: 11.5,
         );
       case SuccessActionStyle.text:
         return PressScale(

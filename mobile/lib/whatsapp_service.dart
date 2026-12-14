@@ -1,9 +1,11 @@
-import 'dart:typed_data';
-
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'phone.dart';
+import 'whatsapp_temp_file_stub.dart'
+    if (dart.library.io) 'whatsapp_temp_file_io.dart';
 
 /// Launches WhatsApp with pre-filled text and shares generated receipt files.
 ///
@@ -12,6 +14,8 @@ import 'phone.dart';
 /// book all resolve to the same chat.
 class WhatsAppService {
   WhatsAppService._();
+
+  static const _whatsappChannel = MethodChannel('rentmanage/whatsapp');
 
   /// International form WhatsApp expects (`91XXXXXXXXXX`), or null when
   /// [rawPhone] is not a usable Indian mobile number.
@@ -84,6 +88,41 @@ class WhatsAppService {
         text: caption,
       ),
     );
+  }
+
+  /// Android only: sends [pngBytes] straight into the tenant's WhatsApp chat
+  /// with [caption] as the image caption.
+  ///
+  /// WhatsApp's deep links carry text only, so the image goes through an
+  /// `ACTION_SEND` intent with the chat's `jid` extra (see MainActivity.kt).
+  /// WhatsApp only honours `jid` when a chat with [rawPhone] already exists;
+  /// otherwise it shows its own contact picker. Returns false when the intent
+  /// is unavailable (non-Android, no WhatsApp, no temp file), so the caller
+  /// can fall back to [shareImageWithText].
+  static Future<bool> shareImageToWhatsAppChat({
+    required String? rawPhone,
+    required Uint8List pngBytes,
+    required String fileName,
+    required String caption,
+  }) async {
+    final phone = formatIndianPhone(rawPhone);
+    if (phone == null) return false;
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+      return false;
+    }
+    final path = await writeWhatsAppTempImage(pngBytes, fileName);
+    if (path == null) return false;
+    try {
+      final shared = await _whatsappChannel.invokeMethod<bool>(
+        'shareImageToChat',
+        {'phone': phone, 'text': caption, 'path': path},
+      );
+      return shared ?? false;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
   }
 
   /// Shares a rendered receipt PNG through the native share sheet, where

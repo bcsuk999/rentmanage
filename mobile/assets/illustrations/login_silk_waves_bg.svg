@@ -1,0 +1,72 @@
+<svg width="800" height="450" viewBox="0 0 800 450" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <!-- Soft Scaffold Base -->
+    <linearGradient id="bg_base" x1="400" y1="0" x2="400" y2="450" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F5F7FB"/>
+      <stop offset="50%" stop-color="#EEF2FF"/>
+      <stop offset="100%" stop-color="#F5F7FB"/>
+    </linearGradient>
+
+    <!-- Back Violet Silk Fold -->
+    <linearGradient id="silk_back" x1="0" y1="140" x2="800" y2="110" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#818CF8" stop-opacity="0.06"/>
+      <stop offset="28%" stop-color="#635BDB" stop-opacity="0.28"/>
+      <stop offset="68%" stop-color="#7C3AED" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#A5B4FC" stop-opacity="0.05"/>
+    </linearGradient>
+
+    <!-- Middle Translucent Lavender-Periwinkle Wave -->
+    <linearGradient id="silk_mid" x1="60" y1="220" x2="760" y2="150" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#C7D2FE" stop-opacity="0.12"/>
+      <stop offset="35%" stop-color="#635BDB" stop-opacity="0.36"/>
+      <stop offset="65%" stop-color="#818CF8" stop-opacity="0.30"/>
+      <stop offset="100%" stop-color="#BAE6FD" stop-opacity="0.10"/>
+    </linearGradient>
+
+    <!-- Foreground Sky-Blue Glass Ribbon -->
+    <linearGradient id="silk_front" x1="40" y1="300" x2="800" y2="180" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E0F2FE" stop-opacity="0.08"/>
+      <stop offset="32%" stop-color="#38BDF8" stop-opacity="0.24"/>
+      <stop offset="64%" stop-color="#0284C7" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#C7D2FE" stop-opacity="0.06"/>
+    </linearGradient>
+
+    <!-- Crisp Specular Rim Light Along Silk Crests -->
+    <linearGradient id="rim_sheen" x1="80" y1="180" x2="740" y2="140" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.0"/>
+      <stop offset="35%" stop-color="#FFFFFF" stop-opacity="0.85"/>
+      <stop offset="70%" stop-color="#FFFFFF" stop-opacity="0.75"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.0"/>
+    </linearGradient>
+
+    <!-- Soft Vertical Edge Fade Mask -->
+    <linearGradient id="fade_mask_grad" x1="400" y1="0" x2="400" y2="450" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.0"/>
+      <stop offset="16%" stop-color="#FFFFFF" stop-opacity="1.0"/>
+      <stop offset="84%" stop-color="#FFFFFF" stop-opacity="1.0"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.0"/>
+    </linearGradient>
+    <mask id="vertical_fade">
+      <rect width="800" height="450" fill="url(#fade_mask_grad)"/>
+    </mask>
+  </defs>
+
+  <!-- Subtle Canvas Fill -->
+  <rect width="800" height="450" fill="url(#bg_base)"/>
+
+  <g mask="url(#vertical_fade)">
+    <!-- Layer 1: Broad Back Violet Silk Fold -->
+    <path d="M-40 110 C120 95, 250 220, 410 185 C560 152, 640 45, 840 35 L840 245 C670 230, 560 325, 390 295 C230 268, 120 195, -40 220 Z" fill="url(#silk_back)"/>
+
+    <!-- Layer 2: Flowing Middle Violet-Indigo Ribbon -->
+    <path d="M-40 155 C140 120, 260 275, 435 215 C590 162, 670 85, 840 75 L840 285 C660 250, 555 365, 375 320 C210 278, 110 245, -40 285 Z" fill="url(#silk_mid)"/>
+
+    <!-- Layer 3: Translucent Sky-Blue Foreground Wave -->
+    <path d="M-40 245 C135 285, 275 355, 455 275 C615 205, 695 145, 840 140 L840 335 C685 280, 575 405, 385 370 C215 338, 110 350, -40 365 Z" fill="url(#silk_front)"/>
+
+    <!-- Specular White Silk Crest Highlights -->
+    <path d="M-20 156 C150 122, 265 274, 438 214 C592 160, 672 86, 820 76" stroke="url(#rim_sheen)" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="M-20 246 C140 284, 278 352, 458 273 C616 204, 696 146, 820 141" stroke="url(#rim_sheen)" stroke-width="2.2" stroke-linecap="round"/>
+    <path d="M40 210 C200 225, 320 315, 490 245 C630 188, 710 120, 820 112" stroke="url(#rim_sheen)" stroke-width="1.4" stroke-opacity="0.7" stroke-linecap="round"/>
+  </g>
+</svg>

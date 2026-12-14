@@ -207,32 +207,32 @@ class _VacateMemberPageState extends State<VacateMemberPage> {
             padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
             child: SizedBox(
               height: 50,
-              child: PressScale(
-                enabled: !_busy,
-                child: FilledButton.icon(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: AppColors.danger,
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8),
+              child: BarActionPill(
+                onPressed: _busy ? null : _submit,
+                color: AppColors.danger,
+                background: AppColors.dangerSoft,
+                border: AppColors.dangerBorder,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Icon(Icons.logout, size: 18),
+                    const SizedBox(width: 8),
+                    AnimatedSwitcher(
+                      duration: MotionDuration.quick,
+                      child: _busy
+                          ? const SizedBox(
+                              key: ValueKey('busy'),
+                              height: 18,
+                              width: 18,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: AppColors.danger,
+                              ),
+                            )
+                          : const Text('Vacate member', key: ValueKey('idle')),
                     ),
-                  ),
-                  onPressed: _busy ? null : _submit,
-                  icon: const Icon(Icons.logout, size: 18),
-                  label: AnimatedSwitcher(
-                    duration: MotionDuration.quick,
-                    child: _busy
-                        ? const SizedBox(
-                            key: ValueKey('busy'),
-                            height: 18,
-                            width: 18,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
-                            ),
-                          )
-                        : const Text('Vacate member', key: ValueKey('idle')),
-                  ),
+                  ],
                 ),
               ),
             ),

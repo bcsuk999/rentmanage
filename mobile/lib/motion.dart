@@ -34,6 +34,10 @@ class MotionDuration {
 
   /// Pop: the reverse is a touch quicker so back feels immediate.
   static const pageReverse = Duration(milliseconds: 280);
+
+  /// Splash -> sign-in morph: the logo glides into the header while the form
+  /// sheet rises from the bottom. One clock drives both halves.
+  static const authMorph = Duration(milliseconds: 550);
 }
 
 class MotionCurve {
@@ -64,6 +68,13 @@ class MotionDistance {
   static const medium = 12.0;
   static const large = 30.0;
 }
+
+/// Single reduce-motion check for the whole app: the platform accessibility
+/// flag (and any test override) decides whether motion components skip their
+/// travel and snap to the finished state. Components read this instead of
+/// touching [MediaQuery] directly, so the fallback stays consistent.
+bool reduceMotionOf(BuildContext context) =>
+    MediaQuery.maybeDisableAnimationsOf(context) ?? false;
 
 /// The app's page transition: a full-width side-by-side slide taken from the
 /// reference app. The incoming page enters from the right while the page below

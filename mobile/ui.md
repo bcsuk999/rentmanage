@@ -139,6 +139,8 @@ Curves: smoothOut `Cubic(0.22,1,0.36,1)` is the house curve; bounce and digit-po
 | Component | Description |
 |---|---|
 | `StatusPill` | Rounded pill with status text on a soft tinted background (member or room variant). |
+| `ActionPill` | Frosted action pill: glass mark + label over a soft tinted surface with a hairline border (Remind / Pay actions; stretches for a page's single bottom-bar action). |
+| `BarActionPill` | Full-width bottom-bar action pill: centred label/spinner over a soft tint (violet primary, red for destructive). |
 | `ThinProgress` | 6px rounded linear progress bar for rent paid ratio. |
 | `MemberRow` | One tenant row: avatar (photo or glass-initial fallback), name, meta line, optional due-date line, right-aligned status caption + amount (`Paid` green / pending ₹ red / `—`), optional **Remind** WhatsApp action (when wired), chevron when tappable, hairline divider between rows. |
 | `GlassAsset` / `GlassInitialAvatar` / `GlassEmptySpot` | SVG/glass illustration primitives used for nav marks, summary icons, avatars, action icons, and empty/error states. |
@@ -150,7 +152,7 @@ Curves: smoothOut `Cubic(0.22,1,0.36,1)` is the house curve; bounce and digit-po
 | `TopToastHost` | App-wide toast/offline banner host above the navigator. |
 | `SelectionCard` / `showSelectionSheet` | Bottom-sheet picker: drag title, dotted dividers, rows with optional icon, subtitle, inline value and selected check. |
 | `FilterBottomSheet` | Payment-mode chips + from/to date boxes, Reset, Apply (with loading phase). |
-| `SuccessView` / `SuccessScreen` / `SuccessActions` | Shared confirmation layout: Lottie check animation, title, message, next-step line, details card, bottom action bar (filled/outlined/text actions). |
+| `SuccessView` / `SuccessScreen` / `SuccessActions` | Shared confirmation layout: Lottie check animation, title, message, next-step line, details card, bottom action bar of frosted pills (violet primary, neutral secondary, text link). |
 | `Export sheet` (`showExportSheet`) | Shared export flow: format picker (PDF/Excel) → preparing spinner → success/error, used by dashboard, overdue, payment records, and member-details PDF export. |
 | `Reminder preview/share sheet` (`showRentReminderSheet`) | Branded rent-reminder card preview; shares a PNG image with pre-filled reminder text via the system share sheet (WhatsApp target). |
 | `Receipt preview/share sheet` (`sharePaymentReceipt` / `showReceiptPreviewSheet`) | Branded receipt image preview for a saved payment; share action sends the PNG with receipt caption. |
@@ -211,7 +213,7 @@ Curves: smoothOut `Cubic(0.22,1,0.36,1)` is the house curve; bounce and digit-po
 
 - Rises from the bottom over the dimmed dashboard, header "Add Room".
 - Fields: Room name, Capacity (default 2), Status dropdown (`Empty`, `Occupied`, `Maintenance`).
-- Inline red error box shakes on invalid input; bottom bar with full-width **Add Room** button (spinner while busy).
+- Inline red error box shakes on invalid input; bottom bar with full-width **Add Room** frosted pill (spinner while busy).
 - On success: shared Success screen "Room added successfully", room details card, next-step line, actions **View room** (outlined) and **Add member** (filled).
 
 ### 5.6 Room Details (`room_detail_page.dart`)
@@ -219,7 +221,7 @@ Curves: smoothOut `Cubic(0.22,1,0.36,1)` is the house curve; bounce and digit-po
 - App bar: "Room {number}" with a second line `{Status} · {members}/{capacity}` (status dot), back, **Edit room** icon.
 - Body: summary card **Collected | Due** (with room/key visual treatment), then "Members (n)" heading with **Add** action (disabled "Full" when at capacity), then a card of member rows (tap → member details) or "No active members."
 - Member rows in this screen can show a **Remind** WhatsApp action for payable Overdue/Partial members (opens reminder preview/share sheet).
-- Bottom bar: full-width **Record Rent Payment** button.
+- Bottom bar: full-width **Record payment** pill (same frosted violet pill as the overdue card's Pay action, with the glass rupee mark) opening the payment drawer.
 - Pull-to-refresh, skeleton, error panel.
 
 ### 5.7 Edit Room (`room_form_page.dart`)
@@ -255,7 +257,7 @@ Curves: smoothOut `Cubic(0.22,1,0.36,1)` is the house curve; bounce and digit-po
   - **Aadhaar card section** (add mode): "Aadhaar card" header with **Upload images** action, two image tiles (front/back) with camera/gallery picking and per-tile clear (×) button, Aadhaar number field (12 digits, required), and a centered member-photo tile (optional).
   - Rent start date tile with calendar icon and date picker.
   - Aadhaar number field (edit mode).
-- Inline validation messages under fields; error toasts; bottom bar **Add member / Save changes** with busy label ("Saving member…", "Uploading images…").
+- Inline validation messages under fields; error toasts; bottom bar **Add member / Save changes** frosted pill with busy label ("Saving member…", "Uploading images…").
 - Success screen: "Member added/updated successfully", details (name, mobile, monthly rent, rent start, Aadhaar status), actions **View room** (add mode) and **View member**.
 
 ### 5.10 Record Payment drawer (`payment_drawer.dart`)
@@ -275,7 +277,7 @@ Curves: smoothOut `Cubic(0.22,1,0.36,1)` is the house curve; bounce and digit-po
 ### 5.11 Payment Records (`payment_history_page.dart`)
 
 - App bar "Payment Records" + export icon.
-- Filter bar (when enabled): search field ("Search name, phone, reference..."), search button, filter button (tinted/bordered violet when filters active), and a scope line (e.g. "Room 12 · Mahesh" / filter summary).
+- Filter bar (when enabled): search field ("Search any payment"), search button, filter button (tinted/bordered violet when filters active), and a scope line (e.g. "Room 12 · Mahesh" / filter summary).
 - List of expandable payment cards, newest first, with staggered reveal and "Load more" paging; pull-to-refresh.
 - **Full card** (global page): violet ribbon with member name, "Paid : ₹X" on the right, date/time line, expand chevron. Expanded: Room, Phone, Rent period, Method, Note, green Allocation box (per-cycle split), and **Share receipt** action.
 - **Compact card** (embedded in Member Details): time + "Paid: ₹X" + expand; expanded shows Method, Note, Allocation and **Share receipt** action.
@@ -318,7 +320,7 @@ Curves: smoothOut `Cubic(0.22,1,0.36,1)` is the house curve; bounce and digit-po
 - Vacating date tile (date picker limited to rent start → today).
 - Note (optional, max 500).
 - Amber warning if outstanding: "Outstanding ₹X will remain collectable from Vacated Members."
-- Bottom bar: red **Vacate member** button (spinner while busy).
+- Bottom bar: red **Vacate member** frosted pill (spinner while busy).
 
 ### 5.17 Waive debt (`waive_member_page.dart`)
 
