@@ -67,12 +67,14 @@ class _FilterDemoHome extends StatelessWidget {
   }
 }
 
-/// Navi-style transaction filter sheet: payment mode, from date and to date.
+/// Navi-style transaction filter sheet: a category chip row, from date and to
+/// date. Shared by Payment Records (payment mode) and Expenses (expense type).
 class FilterBottomSheet extends StatefulWidget {
   const FilterBottomSheet({
     super.key,
     this.accent = _accent,
-    this.paymentModes = _paymentModes,
+    this.options = _paymentModes,
+    this.modeLabel = 'Payment Mode',
     this.initial = const FilterSelection(),
     this.onApply,
   });
@@ -80,8 +82,11 @@ class FilterBottomSheet extends StatefulWidget {
   /// Single customizable accent used for selected controls and the CTA.
   final Color accent;
 
-  /// Mode options. Defaults match the app's payment methods plus "All".
-  final List<String> paymentModes;
+  /// Chip options. Defaults match the app's payment methods plus "All".
+  final List<String> options;
+
+  /// Title above the chip row, e.g. 'Payment Mode' or 'Expense Type'.
+  final String modeLabel;
 
   /// Values shown when the sheet opens.
   final FilterSelection initial;
@@ -92,7 +97,8 @@ class FilterBottomSheet extends StatefulWidget {
   static Future<FilterSelection?> show(
     BuildContext context, {
     Color accent = _accent,
-    List<String> paymentModes = _paymentModes,
+    List<String> options = _paymentModes,
+    String modeLabel = 'Payment Mode',
     FilterSelection initial = const FilterSelection(),
     Future<void> Function(FilterSelection selection)? onApply,
   }) {
@@ -111,7 +117,8 @@ class FilterBottomSheet extends StatefulWidget {
       ),
       builder: (_) => FilterBottomSheet(
         accent: accent,
-        paymentModes: paymentModes,
+        options: options,
+        modeLabel: modeLabel,
         initial: initial,
         onApply: onApply,
       ),
@@ -332,12 +339,12 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _sectionTitle('Payment Mode'),
+        _sectionTitle(widget.modeLabel),
         Wrap(
           spacing: 8,
           runSpacing: 8,
           children: [
-            for (final mode in widget.paymentModes) _modeChip(mode, accent),
+            for (final mode in widget.options) _modeChip(mode, accent),
           ],
         ),
         const SizedBox(height: 24),

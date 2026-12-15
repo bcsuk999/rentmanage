@@ -14,6 +14,7 @@ import 'member_image_utils.dart';
 import 'motion.dart';
 import 'payment_drawer.dart';
 import 'payment_history_page.dart';
+import 'phone_dialer.dart';
 import 'receipt_formatter.dart';
 import 'reminder_card_widget.dart';
 import 'status_colors.dart';
@@ -213,6 +214,19 @@ class _MemberDetailPageState extends State<MemberDetailPage> {
       );
     } finally {
       _reminderBusy = false;
+    }
+  }
+
+  /// One tap opens the phone dialer with the member's mobile number.
+  Future<void> _callMobile(MemberProfile profile) async {
+    final opened = await PhoneDialer.dial(profile.mobile);
+    if (!opened && mounted) {
+      toastError(
+        context,
+        'Add a 10-digit mobile number to place a call',
+        actionLabel: 'Edit',
+        onAction: () => _edit(profile),
+      );
     }
   }
 
@@ -548,13 +562,29 @@ class _MemberDetailPageState extends State<MemberDetailPage> {
                     ),
                     if (profile.mobile.isNotEmpty) ...[
                       const SizedBox(height: 2),
-                      Text(
-                        '+91 ${profile.mobile}',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: AppColors.secondaryText,
-                          fontSize: 10.5,
-                          height: 1.15,
-                        ),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            '+91 ${profile.mobile}',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: AppColors.secondaryText,
+                              fontSize: 10.5,
+                              height: 1.15,
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          // Tapping the glass call mark opens the dialer with
+                          // the member's number already entered.
+                          InkWell(
+                            onTap: () => _callMobile(profile),
+                            borderRadius: BorderRadius.circular(12),
+                            child: const Padding(
+                              padding: EdgeInsets.all(4),
+                              child: GlassAsset(ActionAssets.call, size: 15),
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ],

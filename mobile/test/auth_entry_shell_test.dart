@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rentmanage/api.dart';
 import 'package:rentmanage/app_theme.dart';
@@ -43,6 +44,36 @@ void main() {
     expect(tester.getSize(logo).width, 180);
     expect(tester.getTopLeft(logo).dy, closeTo(16, 1));
     expect(tester.getTopLeft(sheet).dy, lessThan(screenHeight));
+  });
+
+  testWidgets('backdrop keeps its size when the keyboard opens', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 3.0;
+    // 900 physical px = a 300 logical px keyboard.
+    tester.view.viewInsets = const FakeViewPadding(bottom: 900);
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildLightTheme(),
+        home: AuthEntryShell(
+          api: ApiClient('http://localhost:1'),
+          onSignedIn: (_) {},
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump(const Duration(milliseconds: 600));
+
+    // The Scaffold body is now 300px shorter (the sheet ends at the keyboard),
+    // but the silk waves still cover the whole 800px screen: BoxFit.fill must
+    // not squeeze them.
+    final sheet = find.byKey(const ValueKey('auth-sheet'));
+    expect(tester.getBottomLeft(sheet).dy, closeTo(500, 0.1));
+    expect(tester.getSize(find.byType(SvgPicture)).height, closeTo(800, 0.1));
   });
 
   testWidgets('Remember me checkbox is tappable once the sheet has arrived', (

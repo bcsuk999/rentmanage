@@ -229,7 +229,22 @@ class _AuthEntryShellState extends State<AuthEntryShell>
             children: [
               // One backdrop for both phases, so the transition has nothing to
               // swap behind the logo.
-              SvgPicture.asset(_silkWavesAsset, fit: BoxFit.fill),
+              //
+              // The keyboard shrinks the Scaffold body (resizeToAvoidBottomInset
+              // keeps the form reachable), and a plain SvgPicture with
+              // BoxFit.fill is then squeezed to the shorter height. OverflowBox
+              // lays the artwork out at the full screen height instead and lets
+              // the Stack clip the part the keyboard covers.
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: OverflowBox(
+                    alignment: Alignment.topCenter,
+                    minHeight: screenHeight,
+                    maxHeight: screenHeight,
+                    child: SvgPicture.asset(_silkWavesAsset, fit: BoxFit.fill),
+                  ),
+                ),
+              ),
               SafeArea(
                 bottom: false,
                 child: Column(
@@ -718,13 +733,6 @@ class _LoginPageState extends State<LoginPage> {
                   PressScale(
                     enabled: !_busy,
                     child: FilledButton(
-                      // 20% taller than the theme's default 14px vertical pad.
-                      style: FilledButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(
-                          vertical: 17,
-                          horizontal: 20,
-                        ),
-                      ),
                       onPressed: _busy ? null : _submit,
                       child: _busy
                           ? const SizedBox(
@@ -741,42 +749,19 @@ class _LoginPageState extends State<LoginPage> {
                             ),
                     ),
                   ),
+                  const SizedBox(height: 12),
                   PressScale(
                     enabled: !_busy,
-                    child: Container(
-                      // 20% more breathing room above the secondary button.
-                      margin: const EdgeInsets.only(top: 12),
-                      decoration: BoxDecoration(
-                        color: AppColors.card,
-                        borderRadius: BorderRadius.circular(12),
-                        boxShadow: [
-                          BoxShadow(
-                            color: AppColors.mainText.withValues(alpha: 0.14),
-                            blurRadius: 10,
-                            offset: const Offset(0, 4),
-                          ),
-                        ],
-                      ),
-                      child: TextButton(
-                        onPressed: _busy
-                            ? null
-                            : () => setState(() {
-                                _registerMode = !_registerMode;
-                              }),
-                        style: TextButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(
-                            vertical: 17,
-                            horizontal: 20,
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
-                        child: Text(
-                          _registerMode
-                              ? 'Already have an account? Sign in'
-                              : 'New landlord? Create an account',
-                        ),
+                    child: TextButton(
+                      onPressed: _busy
+                          ? null
+                          : () => setState(() {
+                              _registerMode = !_registerMode;
+                            }),
+                      child: Text(
+                        _registerMode
+                            ? 'Already have an account? Sign in'
+                            : 'New landlord? Create an account',
                       ),
                     ),
                   ),

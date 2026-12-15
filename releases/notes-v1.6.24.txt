@@ -1,0 +1,14 @@
+Expenses
+- New Expense page (electricity, water, damages, other): summary total,
+  search, type/date filters, newest-first paging and export.
+- Record a new expense from the expense drawer; expenses are mounted
+  under the landlord account.
+- Expense leaf icon added to the account menu.
+
+Member details
+- Calling a member now opens the phone dialer directly (tel: intent,
+  declared for Android 11+ package visibility).
+
+UI polish
+- Login page, filter sheet, payment drawer, overdue page and glass assets
+  refined.

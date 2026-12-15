@@ -857,6 +857,50 @@ class ApiClient {
     return PaymentsPage.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
   }
 
+  /// Paged expense records. Filters mirror the backend query params.
+  Future<ExpensesPage> expenses({
+    String? expenseType,
+    String? q,
+    String? from,
+    String? to,
+    int page = 1,
+  }) async {
+    final params = <String, String>{'page': '$page'};
+    if (expenseType != null && expenseType.isNotEmpty) {
+      params['expenseType'] = expenseType;
+    }
+    if (q != null && q.isNotEmpty) params['q'] = q;
+    if (from != null && from.isNotEmpty) params['from'] = from;
+    if (to != null && to.isNotEmpty) params['to'] = to;
+    final uri = Uri.parse(
+      '$baseUrl/api/landlord/expenses',
+    ).replace(queryParameters: params);
+    final res = await _get(uri);
+    if (res.statusCode != 200) _throw(res);
+    return ExpensesPage.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
+  }
+
+  /// Record one expense: type, remark and amount.
+  Future<ExpenseRecord> recordExpense({
+    required String expenseType,
+    required String remark,
+    required String amount,
+  }) async {
+    final res = await _post(
+      Uri.parse('$baseUrl/api/landlord/expenses'),
+      body: jsonEncode({
+        'expenseType': expenseType,
+        'remark': remark.trim(),
+        'amount': amount,
+      }),
+    );
+    if (res.statusCode != 201) _throw(res);
+    final body = jsonDecode(res.body) as Map<String, dynamic>;
+    return ExpenseRecord.fromJson(
+      (body['expense'] as Map).cast<String, dynamic>(),
+    );
+  }
+
   /// A member's rent periods (for choosing which obligation is being paid).
   Future<List<MemberPeriod>> memberPeriods(String memberId) async {
     final res = await _get(Uri.parse('$baseUrl/api/landlord/member/$memberId'));
@@ -895,6 +939,14 @@ class ApiClient {
 
 /// Payment methods accepted by the API.
 const List<String> paymentMethods = ['Cash', 'UPI', 'Bank Transfer', 'Other'];
+
+/// Expense types accepted by the API.
+const List<String> expenseTypes = [
+  'Electricity',
+  'Water',
+  'Damages',
+  'Other',
+];
 
 /// One overdue rent period of a member.
 class OverduePeriod {
@@ -1432,7 +1484,7 @@ class LandlordSummary {
   /// months. Separate from [due] because it is not this period's rent.
   final double overdue;
 
-  /// Expenses booked in this period. Always 0 until expense tracking exists.
+  /// Expenses booked in this period, from the expense records.
   final double expense;
 
   final int totalRooms;
@@ -1608,6 +1660,79 @@ class PaymentsPage {
       rows: rows
           .map(
             (e) => PaymentRecord.fromJson((e as Map).cast<String, dynamic>()),
+          )
+          .toList(),
+      total: asInt(json['total']),
+      page: asInt(json['page']),
+      pages: asInt(json['pages']),
+      totalAmount: asDouble(json['totalAmount']),
+    );
+  }
+}
+
+/// One recorded expense.
+class ExpenseRecord {
+  ExpenseRecord({
+    required this.id,
+    required this.type,
+    required this.remark,
+    required this.amount,
+    required this.dateIso,
+    this.createdAtIso = '',
+  });
+
+  final String id;
+  final String type;
+  final String remark;
+  final double amount;
+
+  /// India calendar day the expense belongs to (date-only ISO).
+  final String dateIso;
+
+  /// When the record was saved; [dateIso] alone carries no clock time.
+  final String createdAtIso;
+
+  factory ExpenseRecord.fromJson(Map<String, dynamic> json) {
+    double asDouble(dynamic v) =>
+        v is num ? v.toDouble() : double.tryParse('$v') ?? 0;
+    return ExpenseRecord(
+      id: '${json['_id']}',
+      type: '${json['expenseType']}',
+      remark: '${json['remark'] ?? ''}',
+      amount: asDouble(json['amount']),
+      dateIso: '${json['expenseDate']}',
+      createdAtIso: '${json['createdAt'] ?? ''}',
+    );
+  }
+}
+
+/// One page of expense records plus the total of the whole filtered set.
+class ExpensesPage {
+  ExpensesPage({
+    required this.rows,
+    required this.total,
+    required this.page,
+    required this.pages,
+    required this.totalAmount,
+  });
+
+  final List<ExpenseRecord> rows;
+  final int total;
+  final int page;
+  final int pages;
+
+  /// Sum of [rows]'s matches across every page, not just this page.
+  final double totalAmount;
+
+  factory ExpensesPage.fromJson(Map<String, dynamic> json) {
+    double asDouble(dynamic v) =>
+        v is num ? v.toDouble() : double.tryParse('$v') ?? 0;
+    int asInt(dynamic v) => v is int ? v : int.tryParse('$v') ?? 0;
+    final rows = (json['rows'] as List? ?? []);
+    return ExpensesPage(
+      rows: rows
+          .map(
+            (e) => ExpenseRecord.fromJson((e as Map).cast<String, dynamic>()),
           )
           .toList(),
       total: asInt(json['total']),

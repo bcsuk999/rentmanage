@@ -483,6 +483,7 @@ class OverduePageState extends State<OverduePage> {
                       onRecord: _record,
                       onPay: _pay,
                       onRemind: _remind,
+                      onOpenMember: _openMember,
                     ),
                   ),
               ],
@@ -562,6 +563,7 @@ class _OverdueCard extends StatefulWidget {
     required this.onRecord,
     required this.onPay,
     required this.onRemind,
+    required this.onOpenMember,
   });
 
   final OverdueMember member;
@@ -570,6 +572,10 @@ class _OverdueCard extends StatefulWidget {
   final Future<void> Function(OverdueMember m, OverduePeriod p) onRecord;
   final Future<void> Function(OverdueMember m) onPay;
   final Future<void> Function(OverdueMember m) onRemind;
+
+  /// Opens the member's details page. Wired to the avatar, while a tap
+  /// anywhere else on the header expands the card.
+  final Future<void> Function(OverdueMember m) onOpenMember;
 
   @override
   State<_OverdueCard> createState() => _OverdueCardState();
@@ -637,15 +643,21 @@ class _OverdueCardState extends State<_OverdueCard> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(
-                      member.name.trim().isEmpty ? '?' : member.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        color: AppColors.mainText,
-                        fontSize: 15.5,
-                        fontWeight: FontWeight.w800,
-                        height: 1.15,
+                    // The name is its own tap target, like the avatar: it opens
+                    // the member's details page instead of toggling the card.
+                    GestureDetector(
+                      onTap: () => widget.onOpenMember(member),
+                      behavior: HitTestBehavior.opaque,
+                      child: Text(
+                        member.name.trim().isEmpty ? '?' : member.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          color: AppColors.mainText,
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.w800,
+                          height: 1.15,
+                        ),
                       ),
                     ),
                     const SizedBox(height: 2),
@@ -712,12 +724,21 @@ class _OverdueCardState extends State<_OverdueCard> {
     final photo = (url != null && url.isNotEmpty) ? url : null;
     // Same avatar treatment as the member rows on the home page: the glass
     // initial base with the member's photo layered over it when available.
-    return CircleAvatar(
-      radius: 19,
-      backgroundColor: Colors.transparent,
-      foregroundImage: photo == null ? null : NetworkImage(photo),
-      onForegroundImageError: photo == null ? null : (_, _) {},
-      child: GlassInitialAvatar(name: member.name, size: 38),
+    // The avatar has its own tap target so it opens the member's details page
+    // instead of toggling the card like the rest of the header.
+    return PressScale(
+      scale: 0.92,
+      child: GestureDetector(
+        onTap: () => widget.onOpenMember(member),
+        behavior: HitTestBehavior.opaque,
+        child: CircleAvatar(
+          radius: 19,
+          backgroundColor: Colors.transparent,
+          foregroundImage: photo == null ? null : NetworkImage(photo),
+          onForegroundImageError: photo == null ? null : (_, _) {},
+          child: GlassInitialAvatar(name: member.name, size: 38),
+        ),
+      ),
     );
   }
 

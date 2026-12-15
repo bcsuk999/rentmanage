@@ -48,6 +48,7 @@ class SummaryAssets {
   static const due = 'assets/icons/icon_due.svg';
   static const overdue = 'assets/icons/icon_overdue.svg';
   static const expense = 'assets/icons/icon_expense.svg';
+  static const records = 'assets/icons/icon_records.svg';
   static const totalRooms = 'assets/icons/icon_total_rooms.svg';
   static const totalMembers = 'assets/icons/icon_total_members.svg';
   static const stillToCollect = 'assets/icons/icon_still_to_collect.svg';
@@ -64,6 +65,7 @@ class ActionAssets {
   static const excelDownload = 'assets/icons/icon_excel_download.svg';
   static const edit = 'assets/icons/icon_member_edit.svg';
   static const memberLeave = 'assets/icons/icon_member_leave.svg';
+  static const call = 'assets/icons/icon_call.svg';
 }
 
 /// Leaf-tile icons used on the account menu.
@@ -71,12 +73,38 @@ class AccountAssets {
   AccountAssets._();
 
   static const paymentHistory = 'assets/icons/account_records_leaf.svg';
+  static const expenses = 'assets/icons/account_expense_leaf.svg';
   static const vacatedMembers = 'assets/icons/account_vacated_leaf.svg';
   static const changePassword = 'assets/icons/account_password_leaf.svg';
   static const appUpdates = 'assets/icons/account_updates_leaf.svg';
 
   /// Lavender arc artwork behind the landlord profile card.
   static const profileCardBg = 'assets/icons/landlord_profile_card_bg.svg';
+}
+
+/// Expense type marks: one frosted glass tile per type the API accepts
+/// (Electricity, Water, Damages, Other).
+class ExpenseAssets {
+  ExpenseAssets._();
+
+  static const electricity = 'assets/icons/icon_electricity_bill.svg';
+  static const water = 'assets/icons/icon_water_bill.svg';
+  static const damages = 'assets/icons/icon_damages.svg';
+  static const other = 'assets/icons/icon_other_expense.svg';
+
+  /// Asset for an expense type label, falling back to the "Other" mark.
+  static String forType(String type) {
+    switch (type) {
+      case 'Electricity':
+        return electricity;
+      case 'Water':
+        return water;
+      case 'Damages':
+        return damages;
+      default:
+        return other;
+    }
+  }
 }
 
 /// Glass avatar bases: sky for members, violet for the landlord.
@@ -138,6 +166,31 @@ class RoomStatusAssets {
         return maintenance;
       default:
         return empty;
+    }
+  }
+}
+
+/// Expense type marks: one frosted glass tile per expense category label
+/// (Electricity, Water, Damages, Other).
+class ExpenseTypeAssets {
+  ExpenseTypeAssets._();
+
+  static const electricity = 'assets/icons/icon_electricity_bill.svg';
+  static const water = 'assets/icons/icon_water_bill.svg';
+  static const damages = 'assets/icons/icon_damages.svg';
+  static const other = 'assets/icons/icon_other_expense.svg';
+
+  /// Asset for an expense type label, falling back to the "Other" document.
+  static String forType(String type) {
+    switch (type) {
+      case 'Electricity':
+        return electricity;
+      case 'Water':
+        return water;
+      case 'Damages':
+        return damages;
+      default:
+        return other;
     }
   }
 }

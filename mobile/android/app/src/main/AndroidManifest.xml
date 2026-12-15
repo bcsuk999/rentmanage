@@ -88,5 +88,11 @@
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="https" />
         </intent>
+        <!-- Phone calls from member details. Android 11+ package visibility
+             hides the dialer from canLaunchUrl() unless it is declared. -->
+        <intent>
+            <action android:name="android.intent.action.DIAL" />
+            <data android:scheme="tel" />
+        </intent>
     </queries>
 </manifest>

@@ -4,6 +4,7 @@ import 'api.dart';
 import 'app_theme.dart';
 import 'app_update_page.dart';
 import 'change_password_page.dart';
+import 'expense_page.dart';
 import 'export_service.dart';
 import 'glass_asset.dart';
 import 'member_detail_page.dart';
@@ -1227,6 +1228,15 @@ class _HomePageState extends State<HomePage>
                 PaymentHistoryPage(api: widget.api, isAdmin: isAdmin),
               ),
             ),
+          ),
+          const SizedBox(height: 8),
+          _menuTile(
+            context,
+            asset: AccountAssets.expenses,
+            title: 'Expenses',
+            onTap: () => Navigator.of(
+              context,
+            ).push(smoothRoute(ExpensePage(api: widget.api))),
           ),
           const SizedBox(height: 8),
           _menuTile(

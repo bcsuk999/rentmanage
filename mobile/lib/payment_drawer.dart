@@ -711,6 +711,12 @@ class _PaymentDrawerState extends State<PaymentDrawer> {
           ? payment.cast<String, dynamic>()
           : const <String, dynamic>{};
       final paymentId = '${paymentJson['_id'] ?? ''}';
+      // The server owns the payment date (today's India calendar date), so the
+      // fresh receipt must print what was saved rather than the device's local
+      // date. Otherwise a receipt made just after midnight (or on a phone whose
+      // calendar day differs) shows a different day than the payment record.
+      final savedDateIso = '${paymentJson['paymentDate'] ?? ''}'.trim();
+      final receiptDateIso = savedDateIso.isEmpty ? paymentDate : savedDateIso;
       // The saved payment carries the allocation ledger, so the fresh receipt
       // shows where the money went instead of the cycle it was paid against.
       final paidAllocations = <PaymentAllocation>[
@@ -722,18 +728,18 @@ class _PaymentDrawerState extends State<PaymentDrawer> {
           amount: amount,
           memberName: _memberName,
           method: _method,
-          date: paymentDate,
+          date: fmtDateIso(receiptDateIso),
           mobile: _memberMobile,
           // Same fields as ReceiptData.fromPayment, so this receipt matches
           // the one re-shared later from the Payment Records page.
           receipt: ReceiptData(
-            receiptNumber: receiptNumberFor(paymentId, paymentDate),
+            receiptNumber: receiptNumberFor(paymentId, receiptDateIso),
             tenantName: _memberName,
             roomName: widget.roomNumber ?? 'Room',
             amountPaid: amount,
             paymentMode: _method,
             paymentDate: receiptStamp(
-              paymentDate,
+              receiptDateIso,
               '${paymentJson['createdAt'] ?? ''}',
             ),
             note: _notes.text.trim(),

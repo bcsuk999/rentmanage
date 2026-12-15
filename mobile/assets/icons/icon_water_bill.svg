@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="bgWater" x1="10" y1="8" x2="54" y2="56" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E0F2FE" stop-opacity="0.98"/>
+      <stop offset="55%" stop-color="#BAE6FD" stop-opacity="0.72"/>
+      <stop offset="100%" stop-color="#7DD3FC" stop-opacity="0.5"/>
+    </linearGradient>
+    <linearGradient id="sheenWater" x1="16" y1="9" x2="42" y2="36" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.0"/>
+    </linearGradient>
+  </defs>
+  <circle cx="32" cy="32" r="25" fill="url(#bgWater)"/>
+  <path d="M15 24C18.5 14 27.5 8.5 37.5 10C43.5 11 48 14 50.5 18.5C44 16.5 35.5 17.5 27.5 20.5C21.5 23 17.5 26 15 24Z" fill="url(#sheenWater)"/>
+  <circle cx="32" cy="32" r="23.5" stroke="#FFFFFF" stroke-opacity="0.85" stroke-width="1.5"/>
+  <circle cx="32" cy="32" r="25" stroke="#0284C7" stroke-width="2.4"/>
+  <path d="M32 18C32 18 21 30.5 21 38.5C21 44.6 25.9 49.5 32 49.5C38.1 49.5 43 44.6 43 38.5C43 30.5 32 18 32 18Z" fill="#FFFFFF" fill-opacity="0.6" stroke="#0284C7" stroke-width="2.4" stroke-linejoin="round"/>
+  <path d="M27.5 39C27.5 41.5 29 43.5 31 44.5" stroke="#0284C7" stroke-width="2" stroke-linecap="round" stroke-opacity="0.55"/>
+</svg>
