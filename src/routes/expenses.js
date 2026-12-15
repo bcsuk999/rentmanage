@@ -8,7 +8,7 @@ const { sendApiError, wrap } = require('../utils/http');
 const router = express.Router();
 
 /** All expense records with filters.
- *  Query: ?expenseType=&from=&to=&page=&limit= */
+ *  Query: ?expenseType=&q=&from=&to=&page=&limit= */
 router.get(
   '/',
   wrap(async (req, res) => {
@@ -16,6 +16,7 @@ router.get(
       const result = await expenseService.listExpenses(
         {
           expenseType: String(req.query.expenseType || '').trim(),
+          q: String(req.query.q || '').trim(),
           from: String(req.query.from || '').trim(),
           to: String(req.query.to || '').trim(),
           page: req.query.page,

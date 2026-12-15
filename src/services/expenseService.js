@@ -67,6 +67,14 @@ async function listExpenses(filters = {}, ownerId) {
   const type = String(filters.expenseType || '').trim();
   if (type && EXPENSE_TYPES.includes(type)) query.expenseType = type;
 
+  // Free-text search over the remark and the type. The term is escaped, so a
+  // remark containing regex characters ("EB (Oct)") is matched literally.
+  const q = String(filters.q || '').trim();
+  if (q) {
+    const pattern = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+    query.$or = [{ remark: pattern }, { expenseType: pattern }];
+  }
+
   if (filters.from || filters.to) {
     query.expenseDate = {};
     if (filters.from) query.expenseDate.$gte = dateFilter(filters.from, 'from');

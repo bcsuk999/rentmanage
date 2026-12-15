@@ -24,7 +24,7 @@ This plan covers the **backend only**. The Flutter UI is a separate, later phase
 
 - New `Expense` Mongoose model.
 - New `expenseService` (create + list + totals).
-- New `/api/expenses` routes (list + create), auth-protected and owner-scoped.
+- New `/api/landlord/expenses` routes (list + create), auth-protected and owner-scoped.
 - Populate the existing `expense` field in `/api/landlord/summary`
   (both the "till date" and the `from`/`to` variants).
 - Tests for validation, listing and the summary total.
@@ -122,13 +122,14 @@ module.exports.EXPENSE_TYPES = EXPENSE_TYPES;
 
 ## API design
 
-New file: `src/routes/expenses.js`, mounted in `server.js`:
+New file: `src/routes/expenses.js`, mounted on the landlord router:
 
 ```js
-app.use('/api/expenses', requireAuth, expenseRoutes);
+// src/routes/landlord.js
+router.use('/expenses', expenseRoutes); // -> /api/landlord/expenses
 ```
 
-### 1. `POST /api/expenses`
+### 1. `POST /api/landlord/expenses`
 
 Record one expense.
 
@@ -169,7 +170,7 @@ Success `201`:
 
 `ownerId` is never returned.
 
-### 2. `GET /api/expenses`
+### 2. `GET /api/landlord/expenses`
 
 Mirrors `GET /api/payments`: filterable, newest first, paginated.
 
@@ -178,6 +179,7 @@ Query params:
 | Param | Meaning |
 | --- | --- |
 | `expenseType` | Exact type (`Electricity`, `Water`, `Damages`, `Other`). Ignored when unknown. |
+| `q` | Free-text search over `remark` and `expenseType` (case-insensitive, matched literally). |
 | `from` | `YYYY-MM-DD`, inclusive start of `expenseDate`. |
 | `to` | `YYYY-MM-DD`, inclusive end of `expenseDate`. |
 | `page` | Default `1`. |
@@ -436,14 +438,14 @@ expense: sum(expensesInRange, (e) => e.amount),
 
 ---
 
-## Server wiring
+## Router wiring
 
-`server.js`:
+`src/routes/landlord.js`:
 
 ```js
-const expenseRoutes = require('./src/routes/expenses'); // with the other route imports
+const expenseRoutes = require('./expenses'); // with the other route imports
 ...
-app.use('/api/expenses', requireAuth, expenseRoutes);   // with the other app.use lines
+router.use('/expenses', expenseRoutes);      // /api/landlord/expenses
 ```
 
 No `.env` changes. No scheduler changes.
@@ -464,7 +466,7 @@ No `.env` changes. No scheduler changes.
 
 ## Security / ownership
 
-- `/api/expenses` is mounted behind `requireAuth`.
+- `/api/landlord/expenses` is mounted behind `requireAuth`.
 - `ownerId` always comes from `req.user._id`; it is never read from the request body/query.
 - Every read and write query includes `ownerId`, so one landlord can never see or change
   another landlord's expenses.
@@ -481,7 +483,7 @@ No `.env` changes. No scheduler changes.
 | `src/routes/expenses.js` | **New** - `GET /` and `POST /`. |
 | `src/services/dashboardService.js` | Import `Expense`; fill `expense` in both summary paths. |
 | `src/config/db.js` | Register `Expense` so its indexes sync on boot. |
-| `server.js` | Import and mount `/api/expenses`. |
+| `src/routes/landlord.js` | Mount the expense router at `/expenses` (under `/api/landlord`). |
 | `test/expense.test.js` | **New** - unit tests (mocked models, no DB). |
 | `newfeature/expensesplan.md` | This plan. |
 
@@ -531,18 +533,18 @@ npm run lint
 
 1. Add `src/models/Expense.js`.
 2. Add `src/services/expenseService.js`.
-3. Add `src/routes/expenses.js` and mount it in `server.js`.
+3. Add `src/routes/expenses.js` and mount it on the landlord router (`/api/landlord/expenses`).
 4. Register `Expense` in `syncIndexes()` (`src/config/db.js`).
 5. Integrate the expense total into `dashboardService` (both summary paths).
 6. Add `test/expense.test.js`.
 7. Run `npm test` and `npm run lint`, then smoke-test with curl:
 
 ```bash
-curl -X POST http://localhost:3000/api/expenses \
+curl -X POST http://localhost:3000/api/landlord/expenses \
   -H "Authorization: Bearer <token>" -H "Content-Type: application/json" \
   -d '{"expenseType":"Electricity","remark":"October EB bill","amount":1200}'
 
-curl "http://localhost:3000/api/expenses?expenseType=Electricity&page=1" \
+curl "http://localhost:3000/api/landlord/expenses?expenseType=Electricity&page=1" \
   -H "Authorization: Bearer <token>"
 
 curl http://localhost:3000/api/landlord/summary -H "Authorization: Bearer <token>"
@@ -561,7 +563,7 @@ curl http://localhost:3000/api/landlord/summary -H "Authorization: Bearer <token
 - [x] `src/models/Expense.js` added (types, fields, indexes)
 - [x] `src/services/expenseService.js` added (`addExpense`, `listExpenses`)
 - [x] `src/routes/expenses.js` added (`GET /`, `POST /`)
-- [x] `/api/expenses` mounted with `requireAuth` in `server.js`
+- [x] `/api/landlord/expenses` mounted with `requireAuth` on the landlord router
 - [x] `Expense` registered in `syncIndexes()` (`src/config/db.js`)
 - [x] `expense` filled in `tillDateSummary`
 - [x] `expense` filled in ranged `summary`

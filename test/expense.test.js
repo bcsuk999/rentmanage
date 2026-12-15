@@ -111,6 +111,23 @@ test('list applies filters and clamps pagination', async (t) => {
   assert.equal(result.limit, 200);
 });
 
+test('list applies a literal search term', async (t) => {
+  let seen;
+  t.mock.method(Expense, 'find', (query) => {
+    seen = query;
+    return chain([]);
+  });
+  t.mock.method(Expense, 'countDocuments', async () => 0);
+  t.mock.method(Expense, 'aggregate', async () => []);
+
+  await expenseService.listExpenses({ q: 'EB (Oct)' }, ownerId());
+
+  assert.equal(seen.$or.length, 2);
+  // Regex characters in the term are matched literally.
+  assert.equal(seen.$or[0].remark.test('EB (Oct) bill'), true);
+  assert.equal(seen.$or[0].remark.test('EB Oct bill'), false);
+});
+
 test('list reports the total of the whole filtered set', async (t) => {
   t.mock.method(Expense, 'find', () => chain([
     {

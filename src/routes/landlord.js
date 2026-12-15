@@ -4,10 +4,15 @@ const express = require('express');
 const dashboardService = require('../services/dashboardService');
 const roomService = require('../services/roomService');
 const memberService = require('../services/memberService');
+const expenseRoutes = require('./expenses');
 const { sendApiError, wrap } = require('../utils/http');
 const { parseDateInput, startOfDay } = require('../utils/dates');
 
 const router = express.Router();
+
+// Expenses live beside the other landlord-level reads (/rooms, /summary):
+// /api/landlord/expenses.
+router.use('/expenses', expenseRoutes);
 
 /** Every room with its members, on the rent cycle running today.
  *  Query: ?status=&paymentState= - there is no text filter here, searching is

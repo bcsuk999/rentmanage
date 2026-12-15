@@ -14,7 +14,6 @@ const roomRoutes = require('./src/routes/rooms');
 const memberRoutes = require('./src/routes/members');
 const rentRoutes = require('./src/routes/rentPeriods');
 const paymentRoutes = require('./src/routes/payments');
-const expenseRoutes = require('./src/routes/expenses');
 const landlordRoutes = require('./src/routes/landlord');
 const overdueRoutes = require('./src/routes/overdue');
 const settingsRoutes = require('./src/routes/settings');
@@ -54,7 +53,6 @@ app.use('/api/rooms', requireAuth, roomRoutes);
 app.use('/api/members', requireAuth, memberRoutes);
 app.use('/api/rent-periods', requireAuth, rentRoutes);
 app.use('/api/payments', requireAuth, paymentRoutes);
-app.use('/api/expenses', requireAuth, expenseRoutes);
 app.use('/api/overdue', requireAuth, overdueRoutes);
 app.use('/api/settings', requireAuth, settingsRoutes);
 
