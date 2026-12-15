@@ -3,6 +3,7 @@
 const dns = require('node:dns');
 const mongoose = require('mongoose');
 const Admin = require('../models/Admin');
+const Expense = require('../models/Expense');
 const Landlord = require('../models/Landlord');
 const Member = require('../models/Member');
 const Payment = require('../models/Payment');
@@ -24,7 +25,7 @@ dns.setServers(dnsServers);
  * compound prefixes, which is cheaper to maintain on every write).
  */
 async function syncIndexes() {
-  const models = [Room, Member, RentPeriod, Payment, Admin, Landlord];
+  const models = [Room, Member, RentPeriod, Payment, Expense, Admin, Landlord];
   for (const model of models) {
     // syncIndexes() resolves with the dropped index names.
     const dropped = await model.syncIndexes();

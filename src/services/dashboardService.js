@@ -4,6 +4,7 @@ const Room = require('../models/Room');
 const Member = require('../models/Member');
 const RentPeriod = require('../models/RentPeriod');
 const Payment = require('../models/Payment');
+const Expense = require('../models/Expense');
 const { ROOM_STATUSES } = require('../models/Room');
 const { ensurePeriodsForActiveMembers, selectPeriodsByMember, summarise } = require('./rentService');
 const storageService = require('./storageService');
@@ -298,7 +299,7 @@ async function tillDateSummary({ owner }) {
   const rooms = await Room.find({ ownerId: owner }).select('roomNumber status').lean();
   const roomIds = rooms.map((r) => r._id);
 
-  const [members, periods, payments] = await Promise.all([
+  const [members, periods, payments, expenses] = await Promise.all([
     roomIds.length
       ? Member.find({ ownerId: owner, roomId: { $in: roomIds }, status: 'active' })
         .select('roomId')
@@ -317,6 +318,11 @@ async function tillDateSummary({ owner }) {
         .select('amount')
         .lean()
       : [],
+    // Expenses are portfolio-level, not tied to a room, so this is not gated
+    // on roomIds: a landlord with no rooms can still have expenses.
+    Expense.find({ ownerId: owner, expenseDate: { $lte: now } })
+      .select('amount')
+      .lean(),
   ]);
 
   const ended = periods.filter((p) => startOfDay(p.endDate) < now);
@@ -333,7 +339,9 @@ async function tillDateSummary({ owner }) {
     collected: sum(periods, (p) => p.paidAmount),
     due: sum(running, (p) => p.pendingAmount),
     overdue: sum(ended.filter((p) => p.pendingAmount > 0), (p) => p.pendingAmount),
-    expense: 0,
+    // Cash out, reported beside the rent figures (not part of the rent
+    // invariant above).
+    expense: sum(expenses, (e) => e.amount),
     totalRooms: rooms.length,
     totalMembers: members.length,
     notYetDue: 0,
@@ -374,7 +382,7 @@ async function summary({ from = null, to = null, ownerId = null } = {}) {
   const rooms = await Room.find({ ownerId: owner }).select('roomNumber status').sort({ roomNumber: 1 }).lean();
   const roomIds = rooms.map((r) => r._id);
 
-  const [members, overlapping, lapsedPeriods, paymentsInRange] = await Promise.all([
+  const [members, overlapping, lapsedPeriods, paymentsInRange, expensesInRange] = await Promise.all([
     roomIds.length
       ? Member.find({ ownerId: owner, roomId: { $in: roomIds }, status: 'active' }).select('roomId').lean()
       : [],
@@ -411,6 +419,14 @@ async function summary({ from = null, to = null, ownerId = null } = {}) {
         .select('amount')
         .lean()
       : [],
+    // Expenses inside the reported period, like the cash view above. Not tied
+    // to a room, so not gated on roomIds.
+    Expense.find({
+      ownerId: owner,
+      expenseDate: { $gte: range.from, $lte: range.to },
+    })
+      .select('amount')
+      .lean(),
   ]);
 
   // While the reported period covers today, report the cycle running today so a
@@ -429,10 +445,9 @@ async function summary({ from = null, to = null, ownerId = null } = {}) {
     collected: sum(cycles, (p) => p.paidAmount),
     due: sum(started, (p) => p.pendingAmount),
     overdue: sum(lapsedPeriods, (p) => p.pendingAmount),
-    // There is no expense model in this project yet, so there is nothing to
-    // total. Kept in the response so the dashboard has a real field to grow
-    // into instead of a hard-coded zero in the UI.
-    expense: 0,
+    // Cash out for the reported period. Kept separate from the rent invariant
+    // (totalRent = collected + due + notYetDue).
+    expense: sum(expensesInRange, (e) => e.amount),
     totalRooms: rooms.length,
     totalMembers: members.length,
     // Reported alongside due so totalRent always reconciles: a future cycle's
