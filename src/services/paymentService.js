@@ -6,6 +6,7 @@ const Member = require('../models/Member');
 const mongoose = require('mongoose');
 const { recalcPeriod } = require('./rentService');
 const { parseDateInput, startOfDay, today } = require('../utils/dates');
+const { parseAmount } = require('../utils/format');
 const { ValidationError } = require('../utils/validate');
 const { PAYMENT_METHODS } = require('../models/Payment');
 const { requireOwnerId } = require('../utils/owner');
@@ -27,6 +28,29 @@ function dateFilter(value, field) {
     throw new ValidationError([{ field, message: `Invalid ${field} date filter (use YYYY-MM-DD)` }]);
   }
   return startOfDay(parsed);
+}
+
+/** Round to 2dp so money maths never drifts on floats. */
+function round2(value) {
+  return Math.round((Number(value) || 0) * 100) / 100;
+}
+
+/**
+ * Orders a member's open cycles the way a payment settles them: overdue
+ * cycles first (oldest first), then the selected cycle, then the rest oldest
+ * first. `anchor` is the selected cycle; it may be passed even when it is not
+ * in `openPeriods`.
+ */
+function orderForAllocation(openPeriods, anchor, reference = today()) {
+  const refDay = startOfDay(reference);
+  const isOverdue = (p) => p.status === 'Overdue' || startOfDay(p.endDate) < refDay;
+  const selId = String(anchor._id);
+  const ordered = [];
+  for (const p of openPeriods) if (isOverdue(p)) ordered.push(p);
+  if (!isOverdue(anchor)) ordered.push(anchor);
+  for (const p of openPeriods) if (!isOverdue(p) && String(p._id) !== selId) ordered.push(p);
+  if (!ordered.some((p) => String(p._id) === selId)) ordered.unshift(anchor);
+  return { ordered, isOverdue };
 }
 
 /**
@@ -87,8 +111,6 @@ async function addPayment({
     .sort({ startDate: 1 })
     .lean();
 
-  const refDay = startOfDay(today());
-  const isOverduePeriod = (p) => p.status === 'Overdue' || startOfDay(p.endDate) < refDay;
   const selId = String(fresh._id);
   const anchor =
     openPeriods.find((p) => String(p._id) === selId) || {
@@ -99,13 +121,8 @@ async function addPayment({
       status: fresh.status,
     };
 
-  const ordered = [];
-  for (const p of openPeriods) if (isOverduePeriod(p)) ordered.push(p);
-  if (!isOverduePeriod(anchor)) ordered.push(anchor);
-  for (const p of openPeriods) if (!isOverduePeriod(p) && String(p._id) !== selId) ordered.push(p);
-  if (!ordered.some((p) => String(p._id) === selId)) ordered.unshift(anchor);
+  const { ordered, isOverdue } = orderForAllocation(openPeriods, anchor);
 
-  const round2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
   const outstanding = round2(
     ordered.reduce((sum, p) => sum + Math.max(0, Number(p.pendingAmount) || 0), 0),
   );
@@ -130,7 +147,7 @@ async function addPayment({
     allocations.push({
       rentPeriodId: p._id,
       amount: take,
-      overdue: isOverduePeriod(p),
+      overdue: isOverdue(p),
       periodStart: p.startDate,
       periodEnd: p.endDate,
     });
@@ -163,6 +180,186 @@ async function addPayment({
     notes: notes ? String(notes).trim() : undefined,
   });
   for (const id of touched) await recalcPeriod(id);
+  return payment;
+}
+
+/**
+ * Edit a saved payment: its amount and/or its note. The payment date and the
+ * cycle it was booked against never change.
+ *
+ * Increasing the amount allocates the difference like a new payment (overdue
+ * cycles first). Decreasing it takes credit back from the newest allocation
+ * rows first. Every cycle the payment touched - before and after - is
+ * recalculated. Older payments without an allocation ledger are first captured
+ * as a single row on the cycle they were booked against.
+ */
+async function updatePayment({ paymentId, amount, notes, ownerId }) {
+  const owner = requireOwnerId(ownerId);
+  const id = objectIdFilter(paymentId, 'payment');
+  if (!id) {
+    throw new ValidationError([{ field: 'payment', message: 'Payment not found' }]);
+  }
+  const payment = await Payment.findOne({ _id: id, ownerId: owner });
+  if (!payment) {
+    throw new ValidationError([{ field: 'payment', message: 'Payment not found' }]);
+  }
+
+  const hasAmount = amount !== undefined && amount !== null && String(amount).trim() !== '';
+  const hasNotes = notes !== undefined;
+  if (!hasAmount && !hasNotes) {
+    throw new ValidationError([{ field: 'amount', message: 'Nothing to update' }]);
+  }
+
+  let amountValue = round2(payment.amount);
+  if (hasAmount) {
+    const parsed = parseAmount(amount);
+    if (Number.isNaN(parsed) || parsed <= 0) {
+      throw new ValidationError([{ field: 'amount', message: 'Amount must be greater than 0' }]);
+    }
+    if (parsed < 1) {
+      throw new ValidationError([{ field: 'amount', message: 'Amount must be at least 1' }]);
+    }
+    if (parsed > 10000000) {
+      throw new ValidationError([{ field: 'amount', message: 'Amount looks too large' }]);
+    }
+    amountValue = round2(parsed);
+  }
+
+  let notesValue = payment.notes;
+  if (hasNotes) {
+    notesValue = String(notes ?? '').trim();
+    if (notesValue.length > 500) {
+      throw new ValidationError([
+        { field: 'notes', message: 'Note must be 500 characters or fewer' },
+      ]);
+    }
+  }
+
+  const delta = round2(amountValue - payment.amount);
+  if (Math.abs(delta) <= 0.001) {
+    payment.notes = notesValue;
+    await payment.save();
+    return payment;
+  }
+
+  const touched = new Set();
+  for (const a of payment.allocations || []) touched.add(String(a.rentPeriodId));
+  if (payment.rentPeriodId) touched.add(String(payment.rentPeriodId));
+
+  // Work on plain ledger rows. A legacy payment (no ledger) is captured as one
+  // row for its full amount on the cycle it was booked against, so both the
+  // increase and decrease paths below treat it uniformly.
+  let ledger = (payment.allocations || []).map((a) => ({
+    rentPeriodId: a.rentPeriodId,
+    amount: round2(a.amount),
+    overdue: a.overdue === true,
+    periodStart: a.periodStart,
+    periodEnd: a.periodEnd,
+  }));
+  if (ledger.length === 0) {
+    const booked = await RentPeriod.findOne({
+      _id: payment.rentPeriodId,
+      ownerId: owner,
+    }).lean();
+    const { isOverdue } = orderForAllocation(
+      [],
+      booked || { _id: payment.rentPeriodId },
+    );
+    ledger = [
+      {
+        rentPeriodId: payment.rentPeriodId,
+        amount: round2(payment.amount),
+        overdue: booked ? isOverdue(booked) : false,
+        periodStart: booked ? booked.startDate : undefined,
+        periodEnd: booked ? booked.endDate : undefined,
+      },
+    ];
+  }
+
+  if (delta > 0) {
+    // The extra money settles what is still open today, same order as a new
+    // payment: overdue cycles first, then the booked cycle, then the rest.
+    const openPeriods = await RentPeriod.find({
+      ownerId: owner,
+      memberId: payment.memberId,
+      isClosed: { $ne: true },
+    })
+      .sort({ startDate: 1 })
+      .lean();
+    const anchor =
+      openPeriods.find((p) => String(p._id) === String(payment.rentPeriodId)) ||
+      openPeriods[0];
+    if (!anchor) {
+      throw new ValidationError([
+        { field: 'amount', message: 'This member has no outstanding balance' },
+      ]);
+    }
+    const { ordered, isOverdue } = orderForAllocation(openPeriods, anchor);
+    const outstanding = round2(
+      ordered.reduce((sum, p) => sum + Math.max(0, Number(p.pendingAmount) || 0), 0),
+    );
+    if (outstanding <= 0) {
+      throw new ValidationError([
+        { field: 'amount', message: 'This member has no outstanding balance' },
+      ]);
+    }
+    if (delta > outstanding + 0.001) {
+      throw new ValidationError([
+        { field: 'amount', message: `Amount exceeds the outstanding balance (${outstanding})` },
+      ]);
+    }
+
+    let remaining = delta;
+    for (const p of ordered) {
+      if (remaining <= 0) break;
+      const pending = round2(Math.max(0, Number(p.pendingAmount) || 0));
+      if (pending <= 0) continue;
+      const take = round2(Math.min(remaining, pending));
+      if (take <= 0) continue;
+      const key = String(p._id);
+      const row = ledger.find((a) => String(a.rentPeriodId) === key);
+      if (row) {
+        row.amount = round2(row.amount + take);
+      } else {
+        ledger.push({
+          rentPeriodId: p._id,
+          amount: take,
+          overdue: isOverdue(p),
+          periodStart: p.startDate,
+          periodEnd: p.endDate,
+        });
+      }
+      touched.add(key);
+      remaining = round2(remaining - take);
+    }
+    if (remaining > 0.001) {
+      throw new ValidationError([
+        { field: 'amount', message: `Amount exceeds the outstanding balance (${outstanding})` },
+      ]);
+    }
+  } else {
+    // Take the reduction from the most recently credited rows first, so the
+    // oldest dues stay settled exactly as they were.
+    let toRemove = round2(-delta);
+    for (let i = ledger.length - 1; i >= 0 && toRemove > 0; i -= 1) {
+      const take = Math.min(toRemove, ledger[i].amount);
+      ledger[i].amount = round2(ledger[i].amount - take);
+      toRemove = round2(toRemove - take);
+    }
+    ledger = ledger.filter((a) => a.amount > 0);
+  }
+
+  payment.amount = amountValue;
+  payment.notes = notesValue;
+  payment.allocations = ledger;
+  const allocOverdue = round2(
+    ledger.filter((a) => a.overdue).reduce((sum, a) => sum + a.amount, 0),
+  );
+  payment.allocOverdue = allocOverdue;
+  payment.allocCurrent = round2(amountValue - allocOverdue);
+  await payment.save();
+
+  for (const periodId of touched) await recalcPeriod(periodId);
   return payment;
 }
 
@@ -273,6 +470,7 @@ async function totalsForRange(from, to, ownerId) {
 module.exports = {
   addPayment,
   deletePayment,
+  updatePayment,
   listPayments,
   paymentsForMember,
   paymentsForPeriod,

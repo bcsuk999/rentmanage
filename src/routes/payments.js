@@ -55,6 +55,24 @@ router.post(
   })
 );
 
+/** Edit a payment's amount and/or note, then recalculate rent totals. */
+router.patch(
+  '/:id',
+  wrap(async (req, res) => {
+    try {
+      const payment = await paymentService.updatePayment({
+        paymentId: req.params.id,
+        amount: req.body.amount,
+        notes: req.body.notes,
+        ownerId: req.user._id,
+      });
+      return res.json({ payment, message: 'Payment updated. Rent totals recalculated.' });
+    } catch (err) {
+      return sendApiError(res, err);
+    }
+  })
+);
+
 /** Permanently delete a payment recorded by mistake and recalculate rent totals. */
 router.delete(
   '/:id',
