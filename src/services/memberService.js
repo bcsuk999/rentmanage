@@ -491,29 +491,37 @@ async function removeMemberImage(id, kind, ownerId) {
 /** Member Details page: personal info, current period, rent history, payment history. */
 async function memberDetail(id, ownerId) {
   const owner = requireOwnerId(ownerId);
-  const memberDoc = await Member.findOne({ _id: toObjectId(id, 'memberId'), ownerId: owner }).lean();
+  const memberObjectId = toObjectId(id, 'memberId');
+  // The rent and payment histories only need the member id, so they load in
+  // the same wave as the member itself instead of one after another.
+  const [memberDoc, rawPeriods, payments] = await Promise.all([
+    Member.findOne({ _id: memberObjectId, ownerId: owner }).lean(),
+    RentPeriod.find({ ownerId: owner, memberId: memberObjectId })
+      .sort({ startDate: -1 })
+      .lean(),
+    Payment.find({ ownerId: owner, memberId: memberObjectId })
+      .sort({ paymentDate: -1, createdAt: -1 })
+      .populate('rentPeriodId', 'startDate endDate rentAmount status')
+      .lean(),
+  ]);
   if (!memberDoc) throw new ValidationError([{ field: 'memberId', message: 'Member not found' }]);
-  const member = await storageService.attachImageUrls(publicMember(memberDoc));
-  const room = await Room.findOne({ _id: member.roomId, ownerId: owner }).lean();
+
+  // Image signing and the room lookup are independent of each other.
+  const [member, room] = await Promise.all([
+    storageService.attachImageUrls(publicMember(memberDoc)),
+    Room.findOne({ _id: memberDoc.roomId, ownerId: owner }).lean(),
+  ]);
 
   const reference = today();
   // Only cycles that have begun: rent due today or already due. A cycle is
   // generated a month ahead, so a not-yet-started one is not money owed and
   // must not be sent as a future due at all.
-  const periods = (
-    await RentPeriod.find({ ownerId: owner, memberId: member._id })
-      .sort({ startDate: -1 })
-      .lean()
-  ).filter((p) => startOfDay(p.startDate) <= reference);
+  const periods = rawPeriods.filter((p) => startOfDay(p.startDate) <= reference);
   const current =
     periods.find((p) => startOfDay(p.startDate) <= reference && startOfDay(p.endDate) >= reference) ||
     periods.filter((p) => startOfDay(p.startDate) <= reference)[0] ||
     periods[0] ||
     null;
-  const payments = await Payment.find({ ownerId: owner, memberId: member._id })
-    .sort({ paymentDate: -1, createdAt: -1 })
-    .populate('rentPeriodId', 'startDate endDate rentAmount status')
-    .lean();
   const paymentsByPeriod = new Map();
   for (const p of payments) {
     const key = (p.rentPeriodId._id || p.rentPeriodId).toString();

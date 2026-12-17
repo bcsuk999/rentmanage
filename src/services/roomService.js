@@ -157,12 +157,20 @@ async function deleteRoom(id, ownerId) {
 /** Full detail for the Room Details page, for the selected date range. */
 async function roomDetail(id, selectedRange, ownerId) {
   const owner = requireOwnerId(ownerId);
-  const room = await Room.findOne({ _id: toObjectId(id, 'roomId'), ownerId: owner }).lean();
+  const roomObjectId = toObjectId(id, 'roomId');
+  // Active members, vacated members and the room itself only need the room
+  // id, so they load together instead of in three sequential round trips.
+  const [room, members, historical] = await Promise.all([
+    Room.findOne({ _id: roomObjectId, ownerId: owner }).lean(),
+    Member.find({ ownerId: owner, roomId: roomObjectId, status: 'active' })
+      .sort({ name: 1 })
+      .lean(),
+    Member.find({ ownerId: owner, roomId: roomObjectId, status: 'inactive' })
+      .sort({ vacatingDate: -1 })
+      .lean(),
+  ]);
   if (!room) throw new ValidationError([{ field: 'roomId', message: 'Room not found' }]);
 
-  const members = await Member.find({ ownerId: owner, roomId: room._id, status: 'active' })
-    .sort({ name: 1 })
-    .lean();
   const memberIds = members.map((m) => m._id);
 
   const periods = memberIds.length
@@ -227,10 +235,6 @@ async function roomDetail(id, selectedRange, ownerId) {
       .filter((p) => startOfDay(p.endDate) < reference && (p.pendingAmount || 0) > 0)
       .reduce((total, p) => total + (p.pendingAmount || 0), 0)
   );
-
-  const historical = await Member.find({ ownerId: owner, roomId: room._id, status: 'inactive' })
-    .sort({ vacatingDate: -1 })
-    .lean();
 
   // One batch of signed URLs for every member photo in this response, so the
   // room page can show the avatar next to each active or vacated row.
