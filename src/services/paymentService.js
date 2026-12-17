@@ -166,6 +166,42 @@ async function addPayment({
   return payment;
 }
 
+/**
+ * Permanently delete a payment recorded by mistake and recalculate the rent
+ * totals of every cycle it credited. Nothing about the transaction is kept.
+ * Works on closed periods too, so a mistake can always be corrected.
+ */
+async function deletePayment(paymentId, ownerId) {
+  const owner = requireOwnerId(ownerId);
+  const id = objectIdFilter(paymentId, 'payment');
+  if (!id) {
+    throw new ValidationError([{ field: 'payment', message: 'Payment not found' }]);
+  }
+  const payment = await Payment.findOne({ _id: id, ownerId: owner }).lean();
+  if (!payment) {
+    throw new ValidationError([{ field: 'payment', message: 'Payment not found' }]);
+  }
+
+  // Every cycle the money was credited to: the allocation ledger when present,
+  // otherwise the single period the payment was booked against.
+  const touched = new Set();
+  for (const allocation of payment.allocations || []) {
+    touched.add(String(allocation.rentPeriodId));
+  }
+  if (payment.rentPeriodId) touched.add(String(payment.rentPeriodId));
+
+  const result = await Payment.deleteOne({ _id: id, ownerId: owner });
+  if (!result.deletedCount) {
+    throw new ValidationError([{ field: 'payment', message: 'Payment not found' }]);
+  }
+  for (const periodId of touched) await recalcPeriod(periodId);
+  return {
+    paymentId: String(id),
+    amount: payment.amount,
+    rentPeriodIds: [...touched],
+  };
+}
+
 async function paymentsForPeriod(rentPeriodId, ownerId) {
   return Payment.find({ ownerId: requireOwnerId(ownerId), rentPeriodId })
     .sort({ paymentDate: 1, createdAt: 1 })
@@ -236,6 +272,7 @@ async function totalsForRange(from, to, ownerId) {
 
 module.exports = {
   addPayment,
+  deletePayment,
   listPayments,
   paymentsForMember,
   paymentsForPeriod,

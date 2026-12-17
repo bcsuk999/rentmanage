@@ -55,4 +55,17 @@ router.post(
   })
 );
 
+/** Permanently delete a payment recorded by mistake and recalculate rent totals. */
+router.delete(
+  '/:id',
+  wrap(async (req, res) => {
+    try {
+      const result = await paymentService.deletePayment(req.params.id, req.user._id);
+      return res.json({ ...result, message: 'Payment deleted. Rent totals recalculated.' });
+    } catch (err) {
+      return sendApiError(res, err);
+    }
+  })
+);
+
 module.exports = router;
