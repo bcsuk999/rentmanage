@@ -825,6 +825,33 @@ class ApiClient {
     return (jsonDecode(res.body) as Map).cast<String, dynamic>();
   }
 
+  /// Edit a saved payment's amount and/or note. The server re-splits the
+  /// amount across the member's cycles and recalculates every touched total.
+  Future<Map<String, dynamic>> updatePayment({
+    required String paymentId,
+    String? amount,
+    String? notes,
+  }) async {
+    final res = await _patch(
+      Uri.parse('$baseUrl/api/payments/$paymentId'),
+      body: jsonEncode({'amount': ?amount, 'notes': ?notes}),
+    );
+    if (res.statusCode != 200) _throw(res);
+    return (jsonDecode(res.body) as Map).cast<String, dynamic>();
+  }
+
+  /// Permanently delete a payment recorded by mistake. The server restores
+  /// the rent totals of every cycle the payment had credited.
+  Future<void> deletePayment(String paymentId) async {
+    final res = await _send(
+      () => http.delete(
+        Uri.parse('$baseUrl/api/payments/$paymentId'),
+        headers: _headers,
+      ),
+    );
+    if (res.statusCode != 200) _throw(res);
+  }
+
   /// Members holding overdue rent, with each overdue period.
   Future<OverdueReport> overdue() async {
     final res = await _get(Uri.parse('$baseUrl/api/overdue'));
@@ -941,12 +968,7 @@ class ApiClient {
 const List<String> paymentMethods = ['Cash', 'UPI', 'Bank Transfer', 'Other'];
 
 /// Expense types accepted by the API.
-const List<String> expenseTypes = [
-  'Electricity',
-  'Water',
-  'Damages',
-  'Other',
-];
+const List<String> expenseTypes = ['Electricity', 'Water', 'Damages', 'Other'];
 
 /// One overdue rent period of a member.
 class OverduePeriod {

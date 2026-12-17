@@ -1,6 +1,6 @@
 ﻿{
-  "version": "1.6.24",
-  "build": 28,
-  "apkUrl": "https://raw.githubusercontent.com/bcsuk999/rentmanage/main/releases/rentmanage-arm64-v1.6.24.apk",
-  "message": "Expense tracking arrives: record electricity, water, damages and other expenses, see totals and filter or export the records. Member calls now open the dialer, and the login and payment screens get further polish."
+  "version": "1.6.25",
+  "build": 29,
+  "apkUrl": "https://raw.githubusercontent.com/bcsuk999/rentmanage/main/releases/rentmanage-arm64-v1.6.25.apk",
+  "message": "Payment history now lets you edit or delete a recorded payment, with rent totals recalculated automatically. The payment list also loads page by page with method and date filters."
 }

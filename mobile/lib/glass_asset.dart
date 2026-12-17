@@ -65,6 +65,7 @@ class ActionAssets {
   static const excelDownload = 'assets/icons/icon_excel_download.svg';
   static const edit = 'assets/icons/icon_member_edit.svg';
   static const memberLeave = 'assets/icons/icon_member_leave.svg';
+  static const delete = 'assets/icons/icon_payment_delete.svg';
   static const call = 'assets/icons/icon_call.svg';
 }
 

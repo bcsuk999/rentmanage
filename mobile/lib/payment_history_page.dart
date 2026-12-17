@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 
 import 'api.dart';
 import 'app_theme.dart';
+import 'delete_payment_dialog.dart';
 import 'export_service.dart';
 import 'filter_bottom_sheet.dart';
 import 'glass_asset.dart';
 import 'motion.dart';
+import 'payment_edit_page.dart';
 import 'receipt_card_widget.dart';
 import 'receipt_formatter.dart';
 import 'selection_sheet.dart';
@@ -549,6 +551,35 @@ class PaymentHistoryListState extends State<PaymentHistoryList> {
     }
   }
 
+  /// Permanently deletes one payment after confirmation. The server removes
+  /// the record and recalculates every rent cycle it had credited, so the list
+  /// drops the card locally and the next fetch shows the restored balances.
+  Future<void> _deletePayment(PaymentRecord record) async {
+    final deleted = await showDeletePaymentDialog(
+      context,
+      amountFormatted: inr(record.amount),
+      memberName: record.memberName,
+      onConfirm: () => widget.api.deletePayment(record.id),
+    );
+    if (!deleted || !mounted) return;
+    setState(() => _rows.removeWhere((r) => r.id == record.id));
+    _cache.remove(_cacheKey);
+    toastOk(context, 'Payment deleted. Rent totals updated.');
+  }
+
+  /// Opens the full-page editor for one payment, then refreshes the list so
+  /// the card and the recalculated totals are both up to date.
+  Future<void> _editPayment(PaymentRecord record) async {
+    final updated = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => PaymentEditPage(api: widget.api, record: record),
+      ),
+    );
+    if (updated != true || !mounted) return;
+    _cache.remove(_cacheKey);
+    await _load(reset: true, soft: true);
+  }
+
   @override
   Widget build(BuildContext context) {
     final filters = widget.showFilters ? _filterBar(context) : null;
@@ -718,6 +749,10 @@ class PaymentHistoryListState extends State<PaymentHistoryList> {
             child: _PaymentCard(
               record: _rows[index],
               avatarUrl: widget.memberAvatarUrl,
+              onEdit: widget.isAdmin ? () => _editPayment(_rows[index]) : null,
+              onDelete: widget.isAdmin
+                  ? () => _deletePayment(_rows[index])
+                  : null,
             ),
           ),
         );
@@ -815,12 +850,23 @@ class _FilterButton extends StatelessWidget {
 }
 
 class _PaymentCard extends StatefulWidget {
-  const _PaymentCard({required this.record, this.avatarUrl});
+  const _PaymentCard({
+    required this.record,
+    this.avatarUrl,
+    this.onEdit,
+    this.onDelete,
+  });
 
   final PaymentRecord record;
 
   /// Member photo when the caller has one; the initial avatar is the fallback.
   final String? avatarUrl;
+
+  /// Opens the amount/note editor when non-null (admin only). Hidden otherwise.
+  final VoidCallback? onEdit;
+
+  /// Deletes this record when non-null (admin only). Hidden otherwise.
+  final VoidCallback? onDelete;
 
   @override
   State<_PaymentCard> createState() => _PaymentCardState();
@@ -936,52 +982,82 @@ class _PaymentCardState extends State<_PaymentCard> {
             ),
           ),
           const SizedBox(width: 8),
-          Row(
-            mainAxisSize: MainAxisSize.min,
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              const Text(
-                'Paid',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w500,
-                  color: AppColors.secondaryText,
-                  height: 1.2,
-                ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text(
+                    'Paid',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                      color: AppColors.secondaryText,
+                      height: 1.2,
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  // The method reads as its frosted glass mark instead of a word:
+                  // the expanded receipt still spells the method out in full.
+                  GlassAsset(
+                    PaymentModeAssets.forMethod(record.method),
+                    size: 20,
+                  ),
+                  const Text(
+                    ' : ',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w500,
+                      color: AppColors.secondaryText,
+                      height: 1.2,
+                    ),
+                  ),
+                  Text(
+                    inr(record.amount),
+                    maxLines: 1,
+                    style: const TextStyle(
+                      fontSize: 15.5,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.success,
+                      height: 1.15,
+                    ),
+                  ),
+                  const SizedBox(width: 2),
+                  AnimatedRotation(
+                    turns: _expanded ? 0.5 : 0,
+                    duration: MotionDuration.fast,
+                    curve: MotionCurve.smoothOut,
+                    child: const Icon(
+                      Icons.expand_more,
+                      size: 21,
+                      color: AppColors.secondaryText,
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(width: 4),
-              // The method reads as its frosted glass mark instead of a word:
-              // the expanded receipt still spells the method out in full.
-              GlassAsset(PaymentModeAssets.forMethod(record.method), size: 20),
-              const Text(
-                ' : ',
-                style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w500,
-                  color: AppColors.secondaryText,
-                  height: 1.2,
+              if (widget.onEdit != null || widget.onDelete != null) ...[
+                const SizedBox(height: 2),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (widget.onEdit != null)
+                      _summaryAction(
+                        asset: ActionAssets.edit,
+                        tooltip: 'Edit amount or note',
+                        onTap: widget.onEdit!,
+                      ),
+                    if (widget.onEdit != null && widget.onDelete != null)
+                      const SizedBox(width: 4),
+                    if (widget.onDelete != null)
+                      _summaryAction(
+                        asset: ActionAssets.delete,
+                        tooltip: 'Delete payment',
+                        onTap: widget.onDelete!,
+                      ),
+                  ],
                 ),
-              ),
-              Text(
-                inr(record.amount),
-                maxLines: 1,
-                style: const TextStyle(
-                  fontSize: 15.5,
-                  fontWeight: FontWeight.w800,
-                  color: AppColors.success,
-                  height: 1.15,
-                ),
-              ),
-              const SizedBox(width: 2),
-              AnimatedRotation(
-                turns: _expanded ? 0.5 : 0,
-                duration: MotionDuration.fast,
-                curve: MotionCurve.smoothOut,
-                child: const Icon(
-                  Icons.expand_more,
-                  size: 21,
-                  color: AppColors.secondaryText,
-                ),
-              ),
+              ],
             ],
           ),
         ],
@@ -1203,7 +1279,7 @@ class _PaymentCardState extends State<_PaymentCard> {
   }
 
   /// Persistent receipt footer: the payment stamp in both states, with the
-  /// share pill beside it.
+  /// share pill beside it. Edit and delete sit under the amount in the summary.
   Widget _footer(String timestamp) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
@@ -1224,6 +1300,27 @@ class _PaymentCardState extends State<_PaymentCard> {
           const SizedBox(width: 8),
           _sharePill(),
         ],
+      ),
+    );
+  }
+
+  /// Bare glass mark under the amount for the two record actions.
+  Widget _summaryAction({
+    required String asset,
+    required String tooltip,
+    required VoidCallback onTap,
+  }) {
+    return Tooltip(
+      message: tooltip,
+      child: InkResponse(
+        onTap: onTap,
+        radius: 24,
+        containedInkWell: true,
+        highlightShape: BoxShape.circle,
+        child: Padding(
+          padding: const EdgeInsets.all(2),
+          child: GlassAsset(asset, size: 32),
+        ),
       ),
     );
   }

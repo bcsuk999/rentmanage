@@ -1,0 +1,9 @@
+Payments
+- Edit a recorded payment's amount from Payment History; the difference is
+  reallocated across rent cycles and totals are recalculated.
+- Delete a payment recorded by mistake; every credited rent cycle is
+  recalculated (works on closed periods too).
+- Payment list loads page by page and supports method and date filters.
+
+Visuals
+- New payment-delete icon and glass artwork refinements.
