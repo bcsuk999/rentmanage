@@ -62,9 +62,10 @@ const paymentSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-// Per-period totals (recalcPeriod), member history, room/date filtered lists and
-// cash-in-range reports.
-paymentSchema.index({ ownerId: 1, paymentDate: -1 });
+// Per-period totals (recalcPeriod), member history, room/date filtered lists
+// and cash-in-range reports. createdAt is the tie-breaker of the list sort, so
+// it belongs in the same index or the sort falls back to memory.
+paymentSchema.index({ ownerId: 1, paymentDate: -1, createdAt: -1 });
 paymentSchema.index({ rentPeriodId: 1, paymentDate: 1 });
 paymentSchema.index({ ownerId: 1, memberId: 1, paymentDate: -1 });
 paymentSchema.index({ ownerId: 1, roomId: 1, paymentDate: -1 });

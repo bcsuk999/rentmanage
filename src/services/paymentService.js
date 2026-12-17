@@ -435,25 +435,94 @@ async function listPayments(filters = {}, ownerId) {
   }
   const page = Math.max(1, Number(filters.page) || 1);
   const limit = Math.min(200, Math.max(10, Number(filters.limit) || 50));
-  const [rows, total, sumRows] = await Promise.all([
-    Payment.find(query)
-      .sort({ paymentDate: -1, createdAt: -1 })
-      .skip((page - 1) * limit)
-      .limit(limit)
-      .populate('memberId', 'name mobile status')
-      .populate('roomId', 'roomNumber')
-      .populate('rentPeriodId', 'startDate endDate status')
-      .lean(),
-    Payment.countDocuments(query),
-    Payment.aggregate([{ $match: query }, { $group: { _id: null, total: { $sum: '$amount' } } }]),
+
+  // Two round trips instead of six: the page and its member/room/period joins
+  // run in one aggregation, and count + sum in another. The old
+  // find + 3 populates + countDocuments + aggregate cost one query per
+  // populate, which dominated the response time on a remote database.
+  const [rows, metaRows] = await Promise.all([
+    Payment.aggregate([
+      { $match: query },
+      { $sort: { paymentDate: -1, createdAt: -1 } },
+      { $skip: (page - 1) * limit },
+      { $limit: limit },
+      {
+        $lookup: {
+          from: 'members',
+          localField: 'memberId',
+          foreignField: '_id',
+          as: 'memberId',
+        },
+      },
+      { $unwind: { path: '$memberId', preserveNullAndEmptyArrays: true } },
+      {
+        $lookup: {
+          from: 'rooms',
+          localField: 'roomId',
+          foreignField: '_id',
+          as: 'roomId',
+        },
+      },
+      { $unwind: { path: '$roomId', preserveNullAndEmptyArrays: true } },
+      {
+        $lookup: {
+          from: 'rentperiods',
+          localField: 'rentPeriodId',
+          foreignField: '_id',
+          as: 'rentPeriodId',
+        },
+      },
+      { $unwind: { path: '$rentPeriodId', preserveNullAndEmptyArrays: true } },
+      {
+        // Same shape the populated lean docs had, trimmed to the fields the
+        // app reads so the JSON stays small.
+        $project: {
+          ownerId: 1,
+          amount: 1,
+          paymentDate: 1,
+          paymentMethod: 1,
+          reference: 1,
+          notes: 1,
+          createdAt: 1,
+          allocOverdue: 1,
+          allocCurrent: 1,
+          allocations: 1,
+          memberId: {
+            _id: '$memberId._id',
+            name: '$memberId.name',
+            mobile: '$memberId.mobile',
+            status: '$memberId.status',
+          },
+          roomId: { _id: '$roomId._id', roomNumber: '$roomId.roomNumber' },
+          rentPeriodId: {
+            _id: '$rentPeriodId._id',
+            startDate: '$rentPeriodId.startDate',
+            endDate: '$rentPeriodId.endDate',
+            status: '$rentPeriodId.status',
+          },
+        },
+      },
+    ]),
+    Payment.aggregate([
+      { $match: query },
+      {
+        $group: {
+          _id: null,
+          total: { $sum: 1 },
+          totalAmount: { $sum: '$amount' },
+        },
+      },
+    ]),
   ]);
+
+  const total = metaRows.length ? metaRows[0].total : 0;
   return {
     rows,
     total,
     page,
     limit,
     pages: Math.max(1, Math.ceil(total / limit)),
-    totalAmount: sumRows.length ? Math.round(sumRows[0].total * 100) / 100 : 0,
+    totalAmount: metaRows.length ? round2(metaRows[0].totalAmount) : 0,
   };
 }
 

@@ -23,10 +23,19 @@ router.get(
         to: String(req.query.to || '').trim(),
         page: req.query.page,
       };
-      const result = await paymentService.listPayments(filters, req.user._id);
-      const [rooms, members] = await Promise.all([
-        Room.find({ ownerId: req.user._id }).select('roomNumber').sort({ roomNumber: 1 }).lean(),
-        Member.find({ ownerId: req.user._id }).select('name mobile').sort({ name: 1 }).limit(300).lean(),
+      // The filter dropdowns are independent of the payment page, so fetch
+      // everything in one parallel wave instead of waiting for the list first.
+      const [result, rooms, members] = await Promise.all([
+        paymentService.listPayments(filters, req.user._id),
+        Room.find({ ownerId: req.user._id })
+          .select('roomNumber')
+          .sort({ roomNumber: 1 })
+          .lean(),
+        Member.find({ ownerId: req.user._id })
+          .select('name mobile')
+          .sort({ name: 1 })
+          .limit(300)
+          .lean(),
       ]);
       return res.json({ ...result, rooms, members, methods: PAYMENT_METHODS });
     } catch (err) {
