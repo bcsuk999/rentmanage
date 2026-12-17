@@ -359,7 +359,8 @@ async function updatePayment({ paymentId, amount, notes, ownerId }) {
   payment.allocCurrent = round2(amountValue - allocOverdue);
   await payment.save();
 
-  for (const periodId of touched) await recalcPeriod(periodId);
+  // Independent periods recalculate in parallel; each keeps its own totals.
+  await Promise.all([...touched].map((periodId) => recalcPeriod(periodId)));
   return payment;
 }
 
@@ -374,7 +375,9 @@ async function deletePayment(paymentId, ownerId) {
   if (!id) {
     throw new ValidationError([{ field: 'payment', message: 'Payment not found' }]);
   }
-  const payment = await Payment.findOne({ _id: id, ownerId: owner }).lean();
+  // One round trip instead of find + delete: the deleted document already
+  // carries the ledger needed for the recalculation below.
+  const payment = await Payment.findOneAndDelete({ _id: id, ownerId: owner }).lean();
   if (!payment) {
     throw new ValidationError([{ field: 'payment', message: 'Payment not found' }]);
   }
@@ -387,11 +390,8 @@ async function deletePayment(paymentId, ownerId) {
   }
   if (payment.rentPeriodId) touched.add(String(payment.rentPeriodId));
 
-  const result = await Payment.deleteOne({ _id: id, ownerId: owner });
-  if (!result.deletedCount) {
-    throw new ValidationError([{ field: 'payment', message: 'Payment not found' }]);
-  }
-  for (const periodId of touched) await recalcPeriod(periodId);
+  // Independent periods recalculate in parallel; each keeps its own totals.
+  await Promise.all([...touched].map((periodId) => recalcPeriod(periodId)));
   return {
     paymentId: String(id),
     amount: payment.amount,

@@ -13,7 +13,7 @@ test('deleting a payment recalculates every period it credited', async (t) => {
   const periodA = new mongoose.Types.ObjectId();
   const periodB = new mongoose.Types.ObjectId();
 
-  t.mock.method(Payment, 'findOne', () => ({
+  t.mock.method(Payment, 'findOneAndDelete', () => ({
     lean: async () => ({
       _id: paymentId,
       amount: 2000,
@@ -24,7 +24,6 @@ test('deleting a payment recalculates every period it credited', async (t) => {
       ],
     }),
   }));
-  t.mock.method(Payment, 'deleteOne', async () => ({ deletedCount: 1 }));
   t.mock.method(Payment, 'aggregate', async () => []);
   const recalc = t.mock.method(RentPeriod, 'findById', async (id) => ({
     _id: id,
@@ -45,7 +44,7 @@ test('deleting a payment recalculates every period it credited', async (t) => {
 });
 
 test('a landlord cannot delete another landlord\u2019s payment', async (t) => {
-  t.mock.method(Payment, 'findOne', () => ({ lean: async () => null }));
+  t.mock.method(Payment, 'findOneAndDelete', () => ({ lean: async () => null }));
 
   await assert.rejects(
     paymentService.deletePayment(

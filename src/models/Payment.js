@@ -70,6 +70,8 @@ paymentSchema.index({ rentPeriodId: 1, paymentDate: 1 });
 paymentSchema.index({ ownerId: 1, memberId: 1, paymentDate: -1 });
 paymentSchema.index({ ownerId: 1, roomId: 1, paymentDate: -1 });
 paymentSchema.index({ ownerId: 1, paymentMethod: 1, paymentDate: -1 });
+// Multikey index for the allocation-ledger match in paidForPeriod().
+paymentSchema.index({ 'allocations.rentPeriodId': 1 });
 
 module.exports = mongoose.model('Payment', paymentSchema);
 module.exports.PAYMENT_METHODS = PAYMENT_METHODS;

@@ -207,35 +207,58 @@ function round2(value) {
  * Total credited to one period. New payments carry an `allocations` ledger that
  * may credit several cycles (a spanning payment clears overdue cycles first);
  * payments without one credit their single `rentPeriodId` in full.
+ *
+ * Both cases are summed in a single aggregation ($facet), so a recalculation
+ * costs one round trip instead of two.
  */
 async function paidForPeriod(periodId) {
-  const [split, legacy] = await Promise.all([
-    Payment.aggregate([
-      { $match: { 'allocations.rentPeriodId': periodId } },
-      { $unwind: '$allocations' },
-      { $match: { 'allocations.rentPeriodId': periodId } },
-      { $group: { _id: null, total: { $sum: '$allocations.amount' } } },
-    ]),
-    Payment.aggregate([
-      {
-        $match: {
-          rentPeriodId: periodId,
-          $or: [{ allocations: { $exists: false } }, { allocations: { $size: 0 } }],
-        },
+  const [result] = await Payment.aggregate([
+    {
+      // Union of both cases, so each facet below starts from its own match
+      // exactly as the two separate queries did.
+      $match: {
+        $or: [
+          { 'allocations.rentPeriodId': periodId },
+          { rentPeriodId: periodId },
+        ],
       },
-      { $group: { _id: null, total: { $sum: '$amount' } } },
-    ]),
+    },
+    {
+      $facet: {
+        split: [
+          { $match: { 'allocations.rentPeriodId': periodId } },
+          { $unwind: '$allocations' },
+          { $match: { 'allocations.rentPeriodId': periodId } },
+          { $group: { _id: null, total: { $sum: '$allocations.amount' } } },
+        ],
+        legacy: [
+          {
+            $match: {
+              rentPeriodId: periodId,
+              $or: [
+                { allocations: { $exists: false } },
+                { allocations: { $size: 0 } },
+              ],
+            },
+          },
+          { $group: { _id: null, total: { $sum: '$amount' } } },
+        ],
+      },
+    },
   ]);
-  const splitTotal = split.length ? split[0].total : 0;
-  const legacyTotal = legacy.length ? legacy[0].total : 0;
+  const splitTotal = result && result.split.length ? result.split[0].total : 0;
+  const legacyTotal = result && result.legacy.length ? result.legacy[0].total : 0;
   return round2(splitTotal + legacyTotal);
 }
 
 /** Recompute one period from its payment records. */
 async function recalcPeriod(periodId, reference = today()) {
-  const period = await RentPeriod.findById(periodId);
+  // The period doc and its payment total are independent reads.
+  const [period, paid] = await Promise.all([
+    RentPeriod.findById(periodId),
+    paidForPeriod(periodId),
+  ]);
   if (!period) return null;
-  const paid = await paidForPeriod(period._id);
   const next = deriveTotals(period.rentAmount, paid, period.endDate, reference, period.waivedAmount);
   period.paidAmount = next.paidAmount;
   period.pendingAmount = next.pendingAmount;
